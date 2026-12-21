@@ -14,11 +14,16 @@ public class InvoiceRepository : IInvoiceRepository
         _db = db;
     }
 
+    /// <summary>
+    /// 只篩選資料庫裡有存的欄位（狀態、客戶、日期）。
+    /// 收款狀態、逾期是算出來的，由 Service 在記憶體中篩選。
+    /// </summary>
     public async Task<List<Invoice>> QueryAsync(InvoiceQuery query)
     {
         var q = _db.Invoices
             .AsNoTracking()
             .Include(i => i.Customer)
+            .Include(i => i.Payments)
             .AsQueryable();
 
         if (query.Status.HasValue)
@@ -43,6 +48,7 @@ public class InvoiceRepository : IInvoiceRepository
         _db.Invoices
             .Include(i => i.Customer)
             .Include(i => i.Items)
+            .Include(i => i.Payments)
             .FirstOrDefaultAsync(i => i.Id == id);
 
     public Task<string?> GetLatestInvoiceNoAsync(string prefix) =>

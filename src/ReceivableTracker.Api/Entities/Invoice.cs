@@ -22,4 +22,5 @@ public class Invoice
     public DateTime CreatedAt { get; set; }
 
     public List<InvoiceItem> Items { get; set; } = new();
+    public List<Payment> Payments { get; set; } = new();
 }

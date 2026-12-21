@@ -1,0 +1,934 @@
+{
+  "info": {
+    "_postman_id": "65be89af-2f15-4e41-ba73-1b2eb87bef94",
+    "name": "ReceivableTracker 請款與收款追蹤",
+    "description": "第 1、2 步的完整測試流程。請照資料夾順序執行，或用 Run collection 一次跑完。\n\n執行前先啟動 API：在 src/ReceivableTracker.Api 執行 dotnet run，並確認 baseUrl 和終端機顯示的網址相同。",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// 每次送出前把 today 設成今天（yyyy-MM-dd），收款日和開立日都用它",
+          "const d = new Date();",
+          "const pad = n => String(n).padStart(2, '0');",
+          "pm.collectionVariables.set('today', `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`);"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5080"
+    },
+    {
+      "key": "today",
+      "value": ""
+    },
+    {
+      "key": "customerId",
+      "value": ""
+    },
+    {
+      "key": "invoiceId",
+      "value": ""
+    },
+    {
+      "key": "paymentId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "1. 客戶",
+      "item": [
+        {
+          "name": "建立客戶",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/customers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "customers"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"大安水電行\",\n  \"contactName\": \"王先生\",\n  \"phone\": \"02-2700-1234\",\n  \"taxId\": \"12345678\",\n  \"paymentTermsDays\": 30\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 201\", () => pm.response.to.have.status(201));",
+                  "const c = pm.response.json();",
+                  "pm.collectionVariables.set(\"customerId\", c.id);",
+                  "pm.test(\"名稱正確\", () => pm.expect(c.name).to.eql(\"大安水電行\"));",
+                  "pm.test(\"付款天數 30\", () => pm.expect(c.paymentTermsDays).to.eql(30));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "建立客戶（統編格式錯誤）",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/customers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "customers"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"測試客戶\",\n  \"taxId\": \"123\",\n  \"paymentTermsDays\": 30\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"錯誤訊息提到統一編號\", () => pm.expect(pm.response.text()).to.include(\"統一編號\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "查詢客戶（關鍵字）",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/customers?keyword=水電",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "customers"
+              ],
+              "query": [
+                {
+                  "key": "keyword",
+                  "value": "水電"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"至少找到一筆\", () => pm.expect(pm.response.json().length).to.be.above(0));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "取得單一客戶",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/customers/{{customerId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "customers",
+                "{{customerId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "修改客戶",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/customers/{{customerId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "customers",
+                "{{customerId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"大安水電行\",\n  \"contactName\": \"王大明\",\n  \"phone\": \"02-2700-1234\",\n  \"taxId\": \"12345678\",\n  \"paymentTermsDays\": 30\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"聯絡人已更新\", () => pm.expect(pm.response.json().contactName).to.eql(\"王大明\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "取得不存在的客戶",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/customers/999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "customers",
+                "999999"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. 請款單",
+      "item": [
+        {
+          "name": "建立請款單（草稿）",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/invoices",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "invoices"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": {{customerId}},\n  \"issueDate\": \"{{today}}\",\n  \"includeTax\": true,\n  \"note\": \"信義路住宅浴室翻修\",\n  \"items\": [\n    {\n      \"description\": \"浴室管線更新\",\n      \"quantity\": 1,\n      \"unitPrice\": 18000\n    },\n    {\n      \"description\": \"面盆龍頭（含安裝）\",\n      \"quantity\": 2,\n      \"unitPrice\": 3500\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 201\", () => pm.response.to.have.status(201));",
+                  "const inv = pm.response.json();",
+                  "pm.collectionVariables.set(\"invoiceId\", inv.id);",
+                  "pm.test(\"狀態為 Draft\", () => pm.expect(inv.status).to.eql(\"Draft\"));",
+                  "pm.test(\"小計 25000\", () => pm.expect(inv.subtotal).to.eql(25000));",
+                  "pm.test(\"稅額 1250\", () => pm.expect(inv.tax).to.eql(1250));",
+                  "pm.test(\"總額 26250\", () => pm.expect(inv.total).to.eql(26250));",
+                  "pm.test(\"單號格式 INV-yyyyMM-0000\", () => pm.expect(inv.invoiceNo).to.match(/^INV-\\d{6}-\\d{4}$/));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "取得請款單",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/invoices/{{invoiceId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "invoices",
+                "{{invoiceId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"有 2 個品項\", () => pm.expect(pm.response.json().items.length).to.eql(2));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "修改草稿",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/invoices/{{invoiceId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "invoices",
+                "{{invoiceId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": {{customerId}},\n  \"issueDate\": \"{{today}}\",\n  \"includeTax\": true,\n  \"note\": \"信義路住宅浴室翻修（已確認）\",\n  \"items\": [\n    {\n      \"description\": \"浴室管線更新\",\n      \"quantity\": 1,\n      \"unitPrice\": 18000\n    },\n    {\n      \"description\": \"面盆龍頭（含安裝）\",\n      \"quantity\": 2,\n      \"unitPrice\": 3500\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"備註已更新\", () => pm.expect(pm.response.json().note).to.include(\"已確認\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "開立請款單",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/invoices/{{invoiceId}}/issue",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "invoices",
+                "{{invoiceId}}",
+                "issue"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 200\", () => pm.response.to.have.status(200));",
+                  "const inv = pm.response.json();",
+                  "pm.test(\"狀態為 Issued\", () => pm.expect(inv.status).to.eql(\"Issued\"));",
+                  "pm.test(\"收款狀態為 Unpaid\", () => pm.expect(inv.paymentStatus).to.eql(\"Unpaid\"));",
+                  "pm.test(\"未收金額 26250\", () => pm.expect(inv.balance).to.eql(26250));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "修改已開立的請款單（應被拒絕）",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/invoices/{{invoiceId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "invoices",
+                "{{invoiceId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": {{customerId}},\n  \"issueDate\": \"{{today}}\",\n  \"includeTax\": true,\n  \"note\": \"信義路住宅浴室翻修\",\n  \"items\": [\n    {\n      \"description\": \"浴室管線更新\",\n      \"quantity\": 1,\n      \"unitPrice\": 18000\n    },\n    {\n      \"description\": \"面盆龍頭（含安裝）\",\n      \"quantity\": 2,\n      \"unitPrice\": 3500\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"錯誤訊息正確\", () => pm.expect(pm.response.json().detail).to.include(\"只有草稿可以修改\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "查詢已開立的請款單",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/invoices?status=Issued",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "invoices"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "Issued"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"至少一筆\", () => pm.expect(pm.response.json().length).to.be.above(0));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. 收款",
+      "item": [
+        {
+          "name": "第一次收款 10000",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/invoices/{{invoiceId}}/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "invoices",
+                "{{invoiceId}}",
+                "payments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paidDate\": \"{{today}}\",\n  \"amount\": 10000,\n  \"method\": \"BankTransfer\",\n  \"note\": \"第一期款\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 200\", () => pm.response.to.have.status(200));",
+                  "const inv = pm.response.json();",
+                  "pm.collectionVariables.set(\"paymentId\", inv.payments[0].id);",
+                  "pm.test(\"部分收款\", () => pm.expect(inv.paymentStatus).to.eql(\"PartiallyPaid\"));",
+                  "pm.test(\"已收 10000\", () => pm.expect(inv.paidAmount).to.eql(10000));",
+                  "pm.test(\"未收 16250\", () => pm.expect(inv.balance).to.eql(16250));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "收款超過未收金額（應被拒絕）",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/invoices/{{invoiceId}}/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "invoices",
+                "{{invoiceId}}",
+                "payments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paidDate\": \"{{today}}\",\n  \"amount\": 20000,\n  \"method\": \"Cash\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"錯誤訊息正確\", () => pm.expect(pm.response.json().detail).to.include(\"超過未收金額\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "作廢已有收款的請款單（應被拒絕）",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/invoices/{{invoiceId}}/void",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "invoices",
+                "{{invoiceId}}",
+                "void"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"錯誤訊息正確\", () => pm.expect(pm.response.json().detail).to.include(\"已有收款紀錄\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "查詢部分收款的請款單",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/invoices?paymentStatus=PartiallyPaid",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "invoices"
+              ],
+              "query": [
+                {
+                  "key": "paymentStatus",
+                  "value": "PartiallyPaid"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 200\", () => pm.response.to.have.status(200));",
+                  "const id = Number(pm.collectionVariables.get(\"invoiceId\"));",
+                  "pm.test(\"包含這張請款單\", () => pm.expect(pm.response.json().map(x => x.id)).to.include(id));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "第二次收款 16250（收清）",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/invoices/{{invoiceId}}/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "invoices",
+                "{{invoiceId}}",
+                "payments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paidDate\": \"{{today}}\",\n  \"amount\": 16250,\n  \"method\": \"BankTransfer\",\n  \"note\": \"尾款\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 200\", () => pm.response.to.have.status(200));",
+                  "const inv = pm.response.json();",
+                  "pm.test(\"已收清\", () => pm.expect(inv.paymentStatus).to.eql(\"Paid\"));",
+                  "pm.test(\"未收 0\", () => pm.expect(inv.balance).to.eql(0));",
+                  "pm.test(\"共 2 筆收款\", () => pm.expect(inv.payments.length).to.eql(2));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "已收清後再收款（應被拒絕）",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/invoices/{{invoiceId}}/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "invoices",
+                "{{invoiceId}}",
+                "payments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paidDate\": \"{{today}}\",\n  \"amount\": 1,\n  \"method\": \"Cash\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"錯誤訊息正確\", () => pm.expect(pm.response.json().detail).to.include(\"已經收清\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "查詢收款紀錄",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/invoices/{{invoiceId}}/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "invoices",
+                "{{invoiceId}}",
+                "payments"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"共 2 筆\", () => pm.expect(pm.response.json().length).to.eql(2));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "刪除第一筆收款",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/payments/{{paymentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "payments",
+                "{{paymentId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "確認刪除後變回部分收款",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/invoices/{{invoiceId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "invoices",
+                "{{invoiceId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 200\", () => pm.response.to.have.status(200));",
+                  "const inv = pm.response.json();",
+                  "pm.test(\"部分收款\", () => pm.expect(inv.paymentStatus).to.eql(\"PartiallyPaid\"));",
+                  "pm.test(\"未收 10000\", () => pm.expect(inv.balance).to.eql(10000));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "查詢逾期的請款單",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/invoices?overdue=true",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "invoices"
+              ],
+              "query": [
+                {
+                  "key": "overdue",
+                  "value": "true"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"回傳陣列\", () => pm.expect(pm.response.json()).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "刪除有請款單的客戶（應被拒絕）",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/customers/{{customerId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "customers",
+                "{{customerId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"錯誤訊息正確\", () => pm.expect(pm.response.json().detail).to.include(\"已有請款單\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

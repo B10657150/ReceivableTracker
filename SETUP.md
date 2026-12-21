@@ -84,3 +84,41 @@ dotnet run
 4. 再試一次 `PUT /api/invoices/1` → 應該得到 400「只有草稿可以修改」
 5. `POST /api/invoices/1/void` 作廢
 6. `DELETE /api/customers/1` → 應該得到 400「此客戶已有請款單，無法刪除」
+
+---
+
+# 第 2 步：收款紀錄與狀態計算
+
+## 1. 更新資料庫（新增 payments 資料表）
+
+```bash
+cd src/ReceivableTracker.Api
+dotnet ef migrations add AddPayments
+dotnet ef database update
+```
+
+如果第 1 步還沒跑過 `InitialCreate`，直接執行上面兩行即可，會一次建好所有資料表。
+
+## 2. 執行測試
+
+```bash
+cd ~/Projects/ReceivableTracker
+dotnet test
+```
+
+## 3. 在 Swagger 測試流程
+
+1. 照第 1 步建立客戶、建立請款單、開立（`POST /api/invoices/1/issue`）
+2. `POST /api/invoices/1/payments` 先收一部分：
+
+```json
+{ "paidDate": "2026-12-21", "amount": 10000, "method": "BankTransfer", "note": "第一期款" }
+```
+
+回傳的 `paymentStatus` 應該是 `PartiallyPaid`，`balance` 是 16250。
+
+3. 再收一次 `{ "amount": 20000 }` → 應該得到 400「收款金額超過未收金額」
+4. 收 `{ "amount": 16250 }` → `paymentStatus` 變成 `Paid`
+5. `POST /api/invoices/1/void` → 應該得到 400「已有收款紀錄，不能作廢」
+6. `GET /api/invoices?overdue=true` 查逾期的請款單
+7. `GET /api/invoices?paymentStatus=Unpaid` 查還沒收款的請款單

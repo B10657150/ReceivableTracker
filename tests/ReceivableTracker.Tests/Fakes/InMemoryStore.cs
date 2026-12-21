@@ -17,6 +17,7 @@ public class InMemoryStore
     private int _nextCustomerId = 1;
     private int _nextInvoiceId = 1;
     private int _nextItemId = 1;
+    private int _nextPaymentId = 1;
 
     public void SaveChanges()
     {
@@ -34,6 +35,12 @@ public class InMemoryStore
             {
                 item.Id = _nextItemId++;
                 item.InvoiceId = invoice.Id;
+            }
+
+            foreach (var payment in invoice.Payments.Where(x => x.Id == 0))
+            {
+                payment.Id = _nextPaymentId++;
+                payment.InvoiceId = invoice.Id;
             }
         }
     }

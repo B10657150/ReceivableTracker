@@ -28,8 +28,19 @@ public class InvoiceService : IInvoiceService
         if (query.From.HasValue && query.To.HasValue && query.From > query.To)
             throw new BusinessRuleException("查詢起日不可晚於迄日。");
 
+        var today = Today();
         var invoices = await _invoiceRepo.QueryAsync(query);
-        return invoices.Select(ToSummaryDto).ToList();
+
+        IEnumerable<InvoiceSummaryDto> result = invoices.Select(i => InvoiceMapper.ToSummaryDto(i, today));
+
+        // 收款狀態和逾期是算出來的，資料庫查不到，所以在這裡篩選
+        if (query.PaymentStatus.HasValue)
+            result = result.Where(x => x.PaymentStatus == query.PaymentStatus.Value);
+
+        if (query.Overdue.HasValue)
+            result = result.Where(x => x.IsOverdue == query.Overdue.Value);
+
+        return result.ToList();
     }
 
     public async Task<InvoiceDto> GetByIdAsync(int id)
@@ -113,7 +124,8 @@ public class InvoiceService : IInvoiceService
         var invoice = await GetEntityOrThrowAsync(id);
         EnsureStatus(invoice, InvoiceStatus.Issued, "只有已開立的請款單可以作廢；草稿請直接刪除。");
 
-        // 第 2 步加入收款後，這裡要再檢查：已有收款紀錄的請款單不可作廢
+        if (invoice.Payments.Count > 0)
+            throw new BusinessRuleException("此請款單已有收款紀錄，不能作廢；請先刪除收款紀錄。");
 
         invoice.Status = InvoiceStatus.Void;
         await _invoiceRepo.SaveChangesAsync();
@@ -179,16 +191,7 @@ public class InvoiceService : IInvoiceService
         }
     }
 
-    private DateOnly Today() =>
-        DateOnly.FromDateTime(_timeProvider.GetLocalNow().DateTime);
+    private DateOnly Today() => _timeProvider.Today();
 
-    private static InvoiceDto ToDto(Invoice i) => new(
-        i.Id, i.InvoiceNo, i.CustomerId, i.Customer.Name,
-        i.IssueDate, i.DueDate, i.Subtotal, i.Tax, i.Total,
-        i.Status, i.Note, i.CreatedAt,
-        i.Items.Select(x => new InvoiceItemDto(x.Id, x.Description, x.Quantity, x.UnitPrice, x.Amount)).ToList());
-
-    private static InvoiceSummaryDto ToSummaryDto(Invoice i) => new(
-        i.Id, i.InvoiceNo, i.CustomerId, i.Customer.Name,
-        i.IssueDate, i.DueDate, i.Total, i.Status);
+    private InvoiceDto ToDto(Invoice i) => InvoiceMapper.ToDto(i, Today());
 }

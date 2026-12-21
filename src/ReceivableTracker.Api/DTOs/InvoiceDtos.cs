@@ -10,7 +10,7 @@ public record InvoiceItemDto(
     decimal UnitPrice,
     decimal Amount);
 
-/// <summary>請款單明細（含品項）</summary>
+/// <summary>請款單明細（含品項與收款紀錄）</summary>
 public record InvoiceDto(
     int Id,
     string InvoiceNo,
@@ -24,9 +24,16 @@ public record InvoiceDto(
     InvoiceStatus Status,
     string? Note,
     DateTime CreatedAt,
-    List<InvoiceItemDto> Items);
+    List<InvoiceItemDto> Items,
+    // ── 以下由收款紀錄即時計算 ──
+    decimal PaidAmount,
+    decimal Balance,
+    PaymentStatus PaymentStatus,
+    bool IsOverdue,
+    int OverdueDays,
+    List<PaymentDto> Payments);
 
-/// <summary>請款單列表用（不含品項，資料量較小）</summary>
+/// <summary>請款單列表用（不含品項與收款明細）</summary>
 public record InvoiceSummaryDto(
     int Id,
     string InvoiceNo,
@@ -35,7 +42,12 @@ public record InvoiceSummaryDto(
     DateOnly IssueDate,
     DateOnly DueDate,
     decimal Total,
-    InvoiceStatus Status);
+    InvoiceStatus Status,
+    decimal PaidAmount,
+    decimal Balance,
+    PaymentStatus PaymentStatus,
+    bool IsOverdue,
+    int OverdueDays);
 
 public class InvoiceItemRequest
 {
@@ -80,4 +92,10 @@ public class InvoiceQuery
 
     /// <summary>開立日迄（含）</summary>
     public DateOnly? To { get; set; }
+
+    /// <summary>收款狀態，例如只看 Unpaid</summary>
+    public PaymentStatus? PaymentStatus { get; set; }
+
+    /// <summary>true = 只看逾期；false = 只看未逾期；不填 = 全部</summary>
+    public bool? Overdue { get; set; }
 }

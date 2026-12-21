@@ -10,6 +10,7 @@ public class AppDbContext : DbContext
     public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<InvoiceItem> InvoiceItems => Set<InvoiceItem>();
+    public DbSet<Payment> Payments => Set<Payment>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -59,6 +60,21 @@ public class AppDbContext : DbContext
              .WithMany(i => i.Items)
              .HasForeignKey(x => x.InvoiceId)
              .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Payment>(e =>
+        {
+            e.ToTable("payments");
+            e.Property(x => x.Amount).HasPrecision(14, 2);
+            e.Property(x => x.Method).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Note).HasMaxLength(500);
+            e.HasIndex(x => x.InvoiceId);
+
+            // 有收款紀錄的請款單不能被刪掉，避免帳目憑空消失
+            e.HasOne(x => x.Invoice)
+             .WithMany(i => i.Payments)
+             .HasForeignKey(x => x.InvoiceId)
+             .OnDelete(DeleteBehavior.Restrict);
         });
     }
 }
