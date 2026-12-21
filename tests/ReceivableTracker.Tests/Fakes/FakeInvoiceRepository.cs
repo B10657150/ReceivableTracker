@@ -39,6 +39,15 @@ public class FakeInvoiceRepository : IInvoiceRepository
         return Task.FromResult(latest);
     }
 
+    public Task<List<Invoice>> GetIssuedWithPaymentsAsync(int? customerId)
+    {
+        var result = _store.Invoices
+            .Where(i => i.Status == InvoiceStatus.Issued)
+            .Where(i => !customerId.HasValue || i.CustomerId == customerId.Value)
+            .ToList();
+        return Task.FromResult(result);
+    }
+
     public Task AddAsync(Invoice invoice)
     {
         _store.Invoices.Add(invoice);

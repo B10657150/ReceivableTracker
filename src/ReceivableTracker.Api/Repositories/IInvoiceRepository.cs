@@ -13,6 +13,9 @@ public interface IInvoiceRepository
     /// <summary>取得某個前綴下目前最大的單號，例如 INV-202612-</summary>
     Task<string?> GetLatestInvoiceNoAsync(string prefix);
 
+    /// <summary>報表用：取得已開立的請款單（含客戶與收款），唯讀</summary>
+    Task<List<Invoice>> GetIssuedWithPaymentsAsync(int? customerId);
+
     Task AddAsync(Invoice invoice);
     void Remove(Invoice invoice);
     void RemoveItems(IEnumerable<InvoiceItem> items);

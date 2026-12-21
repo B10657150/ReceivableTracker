@@ -20,6 +20,7 @@ builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
 builder.Services.AddScoped<ICustomerService, CustomerService>();
 builder.Services.AddScoped<IInvoiceService, InvoiceService>();
 builder.Services.AddScoped<IPaymentService, PaymentService>();
+builder.Services.AddScoped<IReportService, ReportService>();
 
 // 用 TimeProvider 取得「今天」，測試時可以換成固定日期
 builder.Services.AddSingleton(TimeProvider.System);

@@ -14,7 +14,9 @@
           "// 每次送出前把 today 設成今天（yyyy-MM-dd），收款日和開立日都用它",
           "const d = new Date();",
           "const pad = n => String(n).padStart(2, '0');",
-          "pm.collectionVariables.set('today', `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`);"
+          "pm.collectionVariables.set('today', `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`);",
+          "pm.collectionVariables.set('currentYear', String(d.getFullYear()));",
+          "pm.collectionVariables.set('currentMonth', String(d.getMonth() + 1));"
         ]
       }
     }
@@ -38,6 +40,14 @@
     },
     {
       "key": "paymentId",
+      "value": ""
+    },
+    {
+      "key": "currentYear",
+      "value": ""
+    },
+    {
+      "key": "currentMonth",
       "value": ""
     }
   ],
@@ -923,6 +933,248 @@
                 "exec": [
                   "pm.test(\"狀態碼 400\", () => pm.response.to.have.status(400));",
                   "pm.test(\"錯誤訊息正確\", () => pm.expect(pm.response.json().detail).to.include(\"已有請款單\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. 報表",
+      "item": [
+        {
+          "name": "應收總覽",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/receivables/summary?dueSoonDays=7",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "receivables",
+                "summary"
+              ],
+              "query": [
+                {
+                  "key": "dueSoonDays",
+                  "value": "7"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 200\", () => pm.response.to.have.status(200));",
+                  "const s = pm.response.json();",
+                  "pm.test(\"基準日是今天\", () => pm.expect(s.asOf).to.eql(pm.collectionVariables.get(\"today\")));",
+                  "pm.test(\"未收總額至少包含這次的 10000\", () => pm.expect(s.totalReceivable).to.be.at.least(10000));",
+                  "pm.test(\"本月收款至少 16250\", () => pm.expect(s.collectedThisMonth).to.be.at.least(16250));",
+                  "pm.test(\"即將到期天數為 7\", () => pm.expect(s.dueSoonDays).to.eql(7));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "即將到期的請款單",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/receivables/upcoming?days=7",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "receivables",
+                "upcoming"
+              ],
+              "query": [
+                {
+                  "key": "days",
+                  "value": "7"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"回傳陣列\", () => pm.expect(pm.response.json()).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "帳齡分析",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/receivables/aging",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "receivables",
+                "aging"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 200\", () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "const t = r.totals;",
+                  "pm.test(\"各區間加總等於總計\", () =>",
+                  "  pm.expect(t.notDue + t.days1To30 + t.days31To60 + t.days61To90 + t.over90).to.eql(t.total));",
+                  "const id = Number(pm.collectionVariables.get(\"customerId\"));",
+                  "const row = r.customers.find(c => c.customerId === id);",
+                  "pm.test(\"有這次建立的客戶\", () => pm.expect(row).to.not.be.undefined);",
+                  "pm.test(\"這位客戶未到期 10000\", () => pm.expect(row.amounts.notDue).to.eql(10000));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "帳齡基準日在未來（應被拒絕）",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/receivables/aging?asOf=2999-01-01",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "receivables",
+                "aging"
+              ],
+              "query": [
+                {
+                  "key": "asOf",
+                  "value": "2999-01-01"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"錯誤訊息正確\", () => pm.expect(pm.response.json().detail).to.include(\"不可晚於今天\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "客戶月結對帳表（本月）",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/customers/{{customerId}}/statement?year={{currentYear}}&month={{currentMonth}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "customers",
+                "{{customerId}}",
+                "statement"
+              ],
+              "query": [
+                {
+                  "key": "year",
+                  "value": "{{currentYear}}"
+                },
+                {
+                  "key": "month",
+                  "value": "{{currentMonth}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 200\", () => pm.response.to.have.status(200));",
+                  "const s = pm.response.json();",
+                  "pm.test(\"期初 0\", () => pm.expect(s.openingBalance).to.eql(0));",
+                  "pm.test(\"本期請款 26250\", () => pm.expect(s.invoicedAmount).to.eql(26250));",
+                  "pm.test(\"本期收款 16250\", () => pm.expect(s.receivedAmount).to.eql(16250));",
+                  "pm.test(\"期末 10000\", () => pm.expect(s.closingBalance).to.eql(10000));",
+                  "pm.test(\"明細 2 筆（1 請款 + 1 收款）\", () => pm.expect(s.lines.length).to.eql(2));",
+                  "pm.test(\"最後一筆累計餘額等於期末\", () => pm.expect(s.lines[s.lines.length - 1].balance).to.eql(s.closingBalance));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "對帳表月份錯誤（應被拒絕）",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/customers/{{customerId}}/statement?year={{currentYear}}&month=13",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "customers",
+                "{{customerId}}",
+                "statement"
+              ],
+              "query": [
+                {
+                  "key": "year",
+                  "value": "{{currentYear}}"
+                },
+                {
+                  "key": "month",
+                  "value": "13"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"錯誤訊息正確\", () => pm.expect(pm.response.json().detail).to.include(\"月份\"));"
                 ]
               }
             }

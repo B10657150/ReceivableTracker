@@ -58,6 +58,20 @@ public class InvoiceRepository : IInvoiceRepository
             .Select(i => i.InvoiceNo)
             .FirstOrDefaultAsync();
 
+    public Task<List<Invoice>> GetIssuedWithPaymentsAsync(int? customerId)
+    {
+        var q = _db.Invoices
+            .AsNoTracking()
+            .Include(i => i.Customer)
+            .Include(i => i.Payments)
+            .Where(i => i.Status == InvoiceStatus.Issued);
+
+        if (customerId.HasValue)
+            q = q.Where(i => i.CustomerId == customerId.Value);
+
+        return q.ToListAsync();
+    }
+
     public async Task AddAsync(Invoice invoice) =>
         await _db.Invoices.AddAsync(invoice);
 
