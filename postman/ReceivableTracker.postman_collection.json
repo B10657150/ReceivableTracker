@@ -1242,6 +1242,53 @@
           ]
         },
         {
+          "name": "修改報價單草稿",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/quotes/{{quoteId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "quotes",
+                "{{quoteId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": {{customerId}},\n  \"quoteDate\": \"{{today}}\",\n  \"validDays\": 30,\n  \"includeTax\": true,\n  \"note\": \"信義路住宅浴室翻修（已確認）\",\n  \"items\": [\n    {\n      \"description\": \"浴室給排水管線更新\",\n      \"unit\": \"式\",\n      \"quantity\": 1,\n      \"unitPrice\": 18000\n    },\n    {\n      \"description\": \"面盆龍頭更換\",\n      \"unit\": \"組\",\n      \"quantity\": 2,\n      \"unitPrice\": 3500\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 200\", () => pm.response.to.have.status(200));",
+                  "const q = pm.response.json();",
+                  "pm.test(\"備註已更新\", () => pm.expect(q.note).to.include(\"已確認\"));",
+                  "pm.test(\"仍是草稿\", () => pm.expect(q.status).to.eql(\"Draft\"));",
+                  "pm.test(\"單號不變\", () => pm.expect(q.id).to.eql(Number(pm.collectionVariables.get(\"quoteId\"))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "報價單 PDF",
           "request": {
             "method": "GET",
@@ -1330,6 +1377,50 @@
                 "exec": [
                   "pm.test(\"狀態碼 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"狀態為 Sent\", () => pm.expect(pm.response.json().status).to.eql(\"Sent\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "修改已送出的報價單（應被拒絕）",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/quotes/{{quoteId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "quotes",
+                "{{quoteId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": {{customerId}},\n  \"quoteDate\": \"{{today}}\",\n  \"validDays\": 30,\n  \"includeTax\": true,\n  \"note\": \"信義路住宅浴室翻修（已確認）\",\n  \"items\": [\n    {\n      \"description\": \"浴室給排水管線更新\",\n      \"unit\": \"式\",\n      \"quantity\": 1,\n      \"unitPrice\": 18000\n    },\n    {\n      \"description\": \"面盆龍頭更換\",\n      \"unit\": \"組\",\n      \"quantity\": 2,\n      \"unitPrice\": 3500\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"錯誤訊息正確\", () => pm.expect(pm.response.json().detail).to.include(\"只有草稿可以修改\"));"
                 ]
               }
             }

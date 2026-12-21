@@ -36,6 +36,7 @@ else
         <div class="d-flex gap-2 d-print-none">
             @if (invoice.Status == InvoiceStatus.Draft)
             {
+                <a class="btn btn-outline-primary" href="@($"invoices/{invoice.Id}/edit")">編輯</a>
                 <button class="btn btn-primary" disabled="@busy" @onclick="IssueAsync">開立</button>
                 <button class="btn btn-outline-danger" disabled="@busy" @onclick="DeleteDraftAsync">刪除草稿</button>
             }

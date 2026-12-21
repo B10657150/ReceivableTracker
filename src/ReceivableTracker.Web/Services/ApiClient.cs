@@ -57,6 +57,9 @@ public class ApiClient
     public Task<InvoiceDto> CreateInvoiceAsync(SaveInvoiceRequest request) =>
         SendAsync<InvoiceDto>(HttpMethod.Post, "api/invoices", request);
 
+    public Task<InvoiceDto> UpdateInvoiceAsync(int id, SaveInvoiceRequest request) =>
+        SendAsync<InvoiceDto>(HttpMethod.Put, $"api/invoices/{id}", request);
+
     public Task<InvoiceDto> IssueInvoiceAsync(int id) =>
         SendAsync<InvoiceDto>(HttpMethod.Post, $"api/invoices/{id}/issue");
 
@@ -76,6 +79,9 @@ public class ApiClient
 
     public Task<QuoteDto> CreateQuoteAsync(SaveQuoteRequest request) =>
         SendAsync<QuoteDto>(HttpMethod.Post, "api/quotes", request);
+
+    public Task<QuoteDto> UpdateQuoteAsync(int id, SaveQuoteRequest request) =>
+        SendAsync<QuoteDto>(HttpMethod.Put, $"api/quotes/{id}", request);
 
     public Task DeleteQuoteAsync(int id) =>
         SendAsync(HttpMethod.Delete, $"api/quotes/{id}");

@@ -1,17 +1,24 @@
 @page "/quotes/new"
+@page "/quotes/{Id:int}/edit"
 @inject ApiClient Api
 @inject NavigationManager Nav
 
-<PageTitle>新增報價單｜請款收款追蹤</PageTitle>
+@* 新增與編輯共用：網址有 Id 就是編輯草稿 *@
 
-<a href="quotes">← 回報價單列表</a>
-<h1 class="h3 my-3">新增報價單</h1>
+<PageTitle>@PageHeading｜請款收款追蹤</PageTitle>
+
+<a href="@BackUrl">← @(IsEdit ? "回報價單明細" : "回報價單列表")</a>
+<h1 class="h3 my-3">@PageHeading</h1>
 
 <ErrorAlert Message="@error" />
 
-@if (customers is null)
+@if (loading)
 {
     <p>載入中…</p>
+}
+else if (!canEdit)
+{
+    <a class="btn btn-outline-secondary" href="@BackUrl">返回</a>
 }
 else if (customers.Count == 0)
 {
@@ -55,20 +62,32 @@ else
     <LineItemEditor Items="items" IncludeTax="includeTax" />
 
     <div class="d-flex gap-2">
-        <button class="btn btn-outline-primary" disabled="@saving" @onclick="() => SaveAsync(send: false)">存成草稿</button>
+        <button class="btn btn-outline-primary" disabled="@saving" @onclick="() => SaveAsync(send: false)">
+            @(IsEdit ? "儲存草稿" : "存成草稿")
+        </button>
         <button class="btn btn-primary" disabled="@saving" @onclick="() => SaveAsync(send: true)">儲存並送出</button>
-        <a class="btn btn-link" href="quotes">取消</a>
+        <a class="btn btn-link" href="@BackUrl">取消</a>
     </div>
 }
 
 @code {
-    private List<CustomerDto>? customers;
+    /// <summary>有值 = 編輯這張報價單草稿；沒值 = 新增</summary>
+    [Parameter] public int? Id { get; set; }
+
+    private bool IsEdit => Id.HasValue;
+    private string PageHeading => IsEdit ? $"編輯報價單 {quoteNo}" : "新增報價單";
+    private string BackUrl => IsEdit ? $"quotes/{Id}" : "quotes";
+
+    private List<CustomerDto> customers = new();
+    private string? quoteNo;
     private int customerId;
     private DateOnly quoteDate = Labels.Today;
     private int validDays = 30;
     private bool includeTax = true;
     private string? note;
     private List<LineItemRequest> items = new() { new LineItemRequest() };
+    private bool loading = true;
+    private bool canEdit = true;
     private bool saving;
     private string? error;
 
@@ -77,12 +96,52 @@ else
         try
         {
             customers = await Api.GetCustomersAsync();
+
+            if (Id is int id)
+                await LoadQuoteAsync(id);
         }
         catch (ApiException ex)
         {
             error = ex.Message;
-            customers = new();
+            canEdit = false;
         }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    /// <summary>把原本的報價單內容填進表單</summary>
+    private async Task LoadQuoteAsync(int id)
+    {
+        var quote = await Api.GetQuoteAsync(id);
+        quoteNo = quote.QuoteNo;
+
+        if (quote.Status != QuoteStatus.Draft)
+        {
+            error = "只有草稿可以修改。";
+            canEdit = false;
+            return;
+        }
+
+        customerId = quote.CustomerId;
+        quoteDate = quote.QuoteDate;
+        // 有效天數沒有存，用「有效期限 − 報價日」算回來
+        validDays = quote.ValidUntil.DayNumber - quote.QuoteDate.DayNumber;
+        includeTax = quote.Tax > 0 || quote.Subtotal == 0;
+        note = quote.Note;
+        items = quote.Items
+            .Select(i => new LineItemRequest
+            {
+                Description = i.Description,
+                Unit = i.Unit,
+                Quantity = i.Quantity,
+                UnitPrice = i.UnitPrice
+            })
+            .ToList();
+
+        if (items.Count == 0)
+            items.Add(new LineItemRequest());
     }
 
     private async Task SaveAsync(bool send)
@@ -101,23 +160,27 @@ else
             return;
         }
 
+        var request = new SaveQuoteRequest
+        {
+            CustomerId = customerId,
+            QuoteDate = quoteDate,
+            ValidDays = validDays,
+            IncludeTax = includeTax,
+            Note = note,
+            Items = items
+        };
+
         saving = true;
         try
         {
-            var created = await Api.CreateQuoteAsync(new SaveQuoteRequest
-            {
-                CustomerId = customerId,
-                QuoteDate = quoteDate,
-                ValidDays = validDays,
-                IncludeTax = includeTax,
-                Note = note,
-                Items = items
-            });
+            var saved = Id is int id
+                ? await Api.UpdateQuoteAsync(id, request)
+                : await Api.CreateQuoteAsync(request);
 
             if (send)
-                await Api.SendQuoteAsync(created.Id);
+                await Api.SendQuoteAsync(saved.Id);
 
-            Nav.NavigateTo($"quotes/{created.Id}");
+            Nav.NavigateTo($"quotes/{saved.Id}");
         }
         catch (ApiException ex)
         {

@@ -1,17 +1,24 @@
 @page "/invoices/new"
+@page "/invoices/{Id:int}/edit"
 @inject ApiClient Api
 @inject NavigationManager Nav
 
-<PageTitle>新增請款單｜請款收款追蹤</PageTitle>
+@* 新增與編輯共用：網址有 Id 就是編輯草稿 *@
 
-<a href="invoices">← 回請款單列表</a>
-<h1 class="h3 my-3">新增請款單</h1>
+<PageTitle>@PageHeading｜請款收款追蹤</PageTitle>
+
+<a href="@BackUrl">← @(IsEdit ? "回請款單明細" : "回請款單列表")</a>
+<h1 class="h3 my-3">@PageHeading</h1>
 
 <ErrorAlert Message="@error" />
 
-@if (customers is null)
+@if (loading)
 {
     <p>載入中…</p>
+}
+else if (!canEdit)
+{
+    <a class="btn btn-outline-secondary" href="@BackUrl">返回</a>
 }
 else if (customers.Count == 0)
 {
@@ -51,19 +58,31 @@ else
     <LineItemEditor Items="items" IncludeTax="includeTax" />
 
     <div class="d-flex gap-2">
-        <button class="btn btn-outline-primary" disabled="@saving" @onclick="() => SaveAsync(issue: false)">存成草稿</button>
+        <button class="btn btn-outline-primary" disabled="@saving" @onclick="() => SaveAsync(issue: false)">
+            @(IsEdit ? "儲存草稿" : "存成草稿")
+        </button>
         <button class="btn btn-primary" disabled="@saving" @onclick="() => SaveAsync(issue: true)">儲存並開立</button>
-        <a class="btn btn-link" href="invoices">取消</a>
+        <a class="btn btn-link" href="@BackUrl">取消</a>
     </div>
 }
 
 @code {
-    private List<CustomerDto>? customers;
+    /// <summary>有值 = 編輯這張請款單草稿；沒值 = 新增</summary>
+    [Parameter] public int? Id { get; set; }
+
+    private bool IsEdit => Id.HasValue;
+    private string PageHeading => IsEdit ? $"編輯請款單 {invoiceNo}" : "新增請款單";
+    private string BackUrl => IsEdit ? $"invoices/{Id}" : "invoices";
+
+    private List<CustomerDto> customers = new();
+    private string? invoiceNo;
     private int customerId;
     private DateOnly issueDate = Labels.Today;
     private bool includeTax = true;
     private string? note;
     private List<LineItemRequest> items = new() { new LineItemRequest() };
+    private bool loading = true;
+    private bool canEdit = true;
     private bool saving;
     private string? error;
 
@@ -72,12 +91,51 @@ else
         try
         {
             customers = await Api.GetCustomersAsync();
+
+            if (Id is int id)
+                await LoadInvoiceAsync(id);
         }
         catch (ApiException ex)
         {
             error = ex.Message;
-            customers = new();
+            canEdit = false;
         }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    /// <summary>把原本的請款單內容填進表單</summary>
+    private async Task LoadInvoiceAsync(int id)
+    {
+        var invoice = await Api.GetInvoiceAsync(id);
+        invoiceNo = invoice.InvoiceNo;
+
+        if (invoice.Status != InvoiceStatus.Draft)
+        {
+            error = "只有草稿可以修改；已開立的請款單請作廢後重開。";
+            canEdit = false;
+            return;
+        }
+
+        customerId = invoice.CustomerId;
+        issueDate = invoice.IssueDate;
+        // 請款單沒有存「是否含稅」，從稅額判斷；小計是 0 時維持預設含稅
+        includeTax = invoice.Tax > 0 || invoice.Subtotal == 0;
+        note = invoice.Note;
+        items = invoice.Items
+            .Select(i => new LineItemRequest
+            {
+                Description = i.Description,
+                Unit = i.Unit,
+                Quantity = i.Quantity,
+                UnitPrice = i.UnitPrice
+            })
+            .ToList();
+
+        if (items.Count == 0)
+            items.Add(new LineItemRequest());
     }
 
     private async Task SaveAsync(bool issue)
@@ -96,22 +154,26 @@ else
             return;
         }
 
+        var request = new SaveInvoiceRequest
+        {
+            CustomerId = customerId,
+            IssueDate = issueDate,
+            IncludeTax = includeTax,
+            Note = note,
+            Items = items
+        };
+
         saving = true;
         try
         {
-            var created = await Api.CreateInvoiceAsync(new SaveInvoiceRequest
-            {
-                CustomerId = customerId,
-                IssueDate = issueDate,
-                IncludeTax = includeTax,
-                Note = note,
-                Items = items
-            });
+            var saved = Id is int id
+                ? await Api.UpdateInvoiceAsync(id, request)
+                : await Api.CreateInvoiceAsync(request);
 
             if (issue)
-                await Api.IssueInvoiceAsync(created.Id);
+                await Api.IssueInvoiceAsync(saved.Id);
 
-            Nav.NavigateTo($"invoices/{created.Id}");
+            Nav.NavigateTo($"invoices/{saved.Id}");
         }
         catch (ApiException ex)
         {
