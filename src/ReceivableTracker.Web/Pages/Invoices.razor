@@ -1,0 +1,111 @@
+@page "/invoices"
+@inject ApiClient Api
+
+<PageTitle>請款單｜請款收款追蹤</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">請款單</h1>
+    <a class="btn btn-primary" href="invoices/new">＋ 新增請款單</a>
+</div>
+
+<div class="row g-2 mb-3 align-items-end">
+    <div class="col-sm-6 col-lg-3">
+        <label class="form-label small">客戶</label>
+        <select class="form-select" @bind="customerFilter" @bind:after="LoadAsync">
+            <option value="0">全部客戶</option>
+            @foreach (var c in customers)
+            {
+                <option value="@c.Id">@c.Name</option>
+            }
+        </select>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+        <label class="form-label small">請款單狀態</label>
+        <select class="form-select" @bind="statusFilter" @bind:after="LoadAsync">
+            <option value="">全部</option>
+            <option value="Draft">草稿</option>
+            <option value="Issued">已開立</option>
+            <option value="Void">作廢</option>
+        </select>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+        <label class="form-label small">收款狀態</label>
+        <select class="form-select" @bind="paymentFilter" @bind:after="LoadAsync">
+            <option value="">全部</option>
+            <option value="Unpaid">未收款</option>
+            <option value="PartiallyPaid">部分收款</option>
+            <option value="Paid">已收清</option>
+        </select>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+        <div class="form-check mb-2">
+            <input id="overdueOnly" type="checkbox" class="form-check-input" @bind="overdueOnly" @bind:after="LoadAsync" />
+            <label class="form-check-label" for="overdueOnly">只看逾期</label>
+        </div>
+    </div>
+</div>
+
+<ErrorAlert Message="@error" />
+
+@if (loading)
+{
+    <p>載入中…</p>
+}
+else
+{
+    <InvoiceTable Items="invoices" EmptyText="沒有符合條件的請款單" />
+    <p class="small text-muted">
+        共 @invoices.Count 張，未收合計 @Labels.Money(invoices.Where(i => i.Status == InvoiceStatus.Issued).Sum(i => i.Balance)) 元
+    </p>
+}
+
+@code {
+    private List<InvoiceSummaryDto> invoices = new();
+    private List<CustomerDto> customers = new();
+    private int customerFilter;
+    private string statusFilter = string.Empty;
+    private string paymentFilter = string.Empty;
+    private bool overdueOnly;
+    private bool loading = true;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            customers = await Api.GetCustomersAsync();
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+
+        try
+        {
+            invoices = await Api.GetInvoicesAsync(
+                status: ParseEnum<InvoiceStatus>(statusFilter),
+                paymentStatus: ParseEnum<PaymentStatus>(paymentFilter),
+                overdue: overdueOnly ? true : null,
+                customerId: customerFilter == 0 ? null : customerFilter);
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private static T? ParseEnum<T>(string value) where T : struct, Enum =>
+        Enum.TryParse<T>(value, out var result) ? result : (T?)null;
+}

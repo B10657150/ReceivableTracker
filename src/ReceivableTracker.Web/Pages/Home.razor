@@ -1,0 +1,79 @@
+@page "/"
+@inject ApiClient Api
+
+<PageTitle>儀表板｜請款收款追蹤</PageTitle>
+
+<h1 class="h3 mb-3">應收帳款儀表板</h1>
+
+<ErrorAlert Message="@error" />
+
+@if (summary is null)
+{
+    if (error is null)
+    {
+        <p>載入中…</p>
+    }
+}
+else
+{
+    <div class="row g-3 mb-4">
+        <div class="col-sm-6 col-lg-3">
+            <SummaryCard Title="未收總額" Color="primary"
+                         Value="@Labels.Money(summary.TotalReceivable)"
+                         Sub="@($"{summary.OpenInvoiceCount} 張未收清")" />
+        </div>
+        <div class="col-sm-6 col-lg-3">
+            <SummaryCard Title="逾期未收" Color="danger"
+                         Value="@Labels.Money(summary.OverdueAmount)"
+                         Sub="@($"{summary.OverdueInvoiceCount} 張逾期")" />
+        </div>
+        <div class="col-sm-6 col-lg-3">
+            <SummaryCard Title="@($"{summary.DueSoonDays} 天內到期")" Color="warning"
+                         Value="@Labels.Money(summary.DueSoonAmount)"
+                         Sub="@($"{summary.DueSoonInvoiceCount} 張")" />
+        </div>
+        <div class="col-sm-6 col-lg-3">
+            <SummaryCard Title="本月已收款" Color="success"
+                         Value="@Labels.Money(summary.CollectedThisMonth)"
+                         Sub="@($"統計至 {Labels.Date(summary.AsOf)}")" />
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-xl-6">
+            <h2 class="h5">逾期請款單</h2>
+            <InvoiceTable Items="overdue" EmptyText="目前沒有逾期的請款單 👍" />
+        </div>
+        <div class="col-xl-6">
+            <h2 class="h5">@summary.DueSoonDays 天內到期</h2>
+            <InvoiceTable Items="upcoming" EmptyText="近期沒有即將到期的請款單" />
+        </div>
+    </div>
+}
+
+@code {
+    private ReceivableSummaryDto? summary;
+    private List<InvoiceSummaryDto> overdue = new();
+    private List<InvoiceSummaryDto> upcoming = new();
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            // 三個請求同時送出，比一個一個等快
+            var summaryTask = Api.GetSummaryAsync(7);
+            var overdueTask = Api.GetInvoicesAsync(overdue: true);
+            var upcomingTask = Api.GetUpcomingAsync(7);
+            await Task.WhenAll(summaryTask, overdueTask, upcomingTask);
+
+            summary = summaryTask.Result;
+            overdue = overdueTask.Result.OrderByDescending(i => i.OverdueDays).ToList();
+            upcoming = upcomingTask.Result;
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+    }
+}

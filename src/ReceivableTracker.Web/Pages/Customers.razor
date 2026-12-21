@@ -1,0 +1,209 @@
+@page "/customers"
+@inject ApiClient Api
+@inject IJSRuntime JS
+
+<PageTitle>客戶｜請款收款追蹤</PageTitle>
+
+<h1 class="h3 mb-3">客戶</h1>
+
+<ErrorAlert Message="@error" />
+@if (success is not null)
+{
+    <div class="alert alert-success">@success</div>
+}
+
+<div class="row g-4">
+    <div class="col-lg-8">
+        <input class="form-control mb-2" placeholder="搜尋名稱、聯絡人或統編"
+               @bind="keyword" @bind:event="oninput" @bind:after="LoadAsync" />
+
+        @if (customers is null)
+        {
+            <p>載入中…</p>
+        }
+        else if (customers.Count == 0)
+        {
+            <p class="text-muted">沒有客戶資料。</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle">
+                    <thead>
+                        <tr>
+                            <th>名稱</th>
+                            <th>聯絡人</th>
+                            <th>電話</th>
+                            <th>統編</th>
+                            <th class="text-end">付款天數</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var c in customers)
+                        {
+                            <tr class="@(editingId == c.Id ? "table-active" : null)">
+                                <td>@c.Name</td>
+                                <td>@c.ContactName</td>
+                                <td>@c.Phone</td>
+                                <td>@c.TaxId</td>
+                                <td class="text-end">@c.PaymentTermsDays</td>
+                                <td class="text-end text-nowrap">
+                                    <a class="btn btn-sm btn-outline-secondary" href="@($"statement?customerId={c.Id}")">對帳表</a>
+                                    <button class="btn btn-sm btn-outline-primary" @onclick="() => Edit(c)">編輯</button>
+                                    <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteAsync(c)">刪除</button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+
+    <div class="col-lg-4">
+        <div class="card">
+            <div class="card-body">
+                <h2 class="h5">@(editingId is null ? "新增客戶" : "編輯客戶")</h2>
+                <div class="mb-2">
+                    <label class="form-label small">名稱 *</label>
+                    <input class="form-control" @bind="form.Name" />
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small">聯絡人</label>
+                    <input class="form-control" @bind="form.ContactName" />
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small">電話</label>
+                    <input class="form-control" @bind="form.Phone" />
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small">Email</label>
+                    <input type="email" class="form-control" @bind="form.Email" />
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small">統一編號</label>
+                    <input class="form-control" maxlength="8" @bind="form.TaxId" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small">付款天數（例如月結 30 天）</label>
+                    <input type="number" class="form-control" min="0" max="180" @bind="form.PaymentTermsDays" />
+                </div>
+                <div class="d-flex gap-2">
+                    <button class="btn btn-primary" disabled="@saving" @onclick="SaveAsync">儲存</button>
+                    @if (editingId is not null)
+                    {
+                        <button class="btn btn-outline-secondary" @onclick="ResetForm">取消</button>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private List<CustomerDto>? customers;
+    private SaveCustomerRequest form = new();
+    private int? editingId;
+    private string keyword = string.Empty;
+    private bool saving;
+    private string? error;
+    private string? success;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            customers = await Api.GetCustomersAsync(string.IsNullOrWhiteSpace(keyword) ? null : keyword);
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+            customers ??= new();
+        }
+    }
+
+    private void Edit(CustomerDto c)
+    {
+        editingId = c.Id;
+        success = null;
+        error = null;
+        form = new SaveCustomerRequest
+        {
+            Name = c.Name,
+            ContactName = c.ContactName,
+            Phone = c.Phone,
+            Email = c.Email,
+            TaxId = c.TaxId,
+            PaymentTermsDays = c.PaymentTermsDays
+        };
+    }
+
+    private void ResetForm()
+    {
+        editingId = null;
+        form = new SaveCustomerRequest();
+    }
+
+    private async Task SaveAsync()
+    {
+        error = null;
+        success = null;
+
+        if (string.IsNullOrWhiteSpace(form.Name))
+        {
+            error = "請填寫客戶名稱。";
+            return;
+        }
+
+        saving = true;
+        try
+        {
+            if (editingId is null)
+            {
+                var created = await Api.CreateCustomerAsync(form);
+                success = $"已新增客戶「{created.Name}」。";
+            }
+            else
+            {
+                var updated = await Api.UpdateCustomerAsync(editingId.Value, form);
+                success = $"已更新客戶「{updated.Name}」。";
+            }
+
+            ResetForm();
+            await LoadAsync();
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private async Task DeleteAsync(CustomerDto c)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"確定要刪除客戶「{c.Name}」嗎？"))
+            return;
+
+        error = null;
+        success = null;
+
+        try
+        {
+            await Api.DeleteCustomerAsync(c.Id);
+            success = $"已刪除客戶「{c.Name}」。";
+            if (editingId == c.Id)
+                ResetForm();
+            await LoadAsync();
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+    }
+}

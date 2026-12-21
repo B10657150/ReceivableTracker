@@ -1,0 +1,44 @@
+@if (Items.Count == 0)
+{
+    <p class="text-muted">@EmptyText</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle">
+            <thead>
+                <tr>
+                    <th>單號</th>
+                    <th>客戶</th>
+                    <th>開立日</th>
+                    <th>到期日</th>
+                    <th class="text-end">總額</th>
+                    <th class="text-end">未收</th>
+                    <th>狀態</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var i in Items)
+                {
+                    <tr class="@(i.IsOverdue ? "table-danger" : null)">
+                        <td><a href="@($"invoices/{i.Id}")">@i.InvoiceNo</a></td>
+                        <td>@i.CustomerName</td>
+                        <td>@Labels.Date(i.IssueDate)</td>
+                        <td>@Labels.Date(i.DueDate)</td>
+                        <td class="text-end">@Labels.Money(i.Total)</td>
+                        <td class="text-end">@(i.Status == InvoiceStatus.Issued ? Labels.Money(i.Balance) : "—")</td>
+                        <td>
+                            <PaymentStatusBadge InvoiceState="i.Status" PaymentState="i.PaymentStatus"
+                                                IsOverdue="i.IsOverdue" OverdueDays="i.OverdueDays" />
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    [Parameter] public List<InvoiceSummaryDto> Items { get; set; } = new();
+    [Parameter] public string EmptyText { get; set; } = "沒有資料";
+}

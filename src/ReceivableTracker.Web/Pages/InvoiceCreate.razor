@@ -1,0 +1,188 @@
+@page "/invoices/new"
+@inject ApiClient Api
+@inject NavigationManager Nav
+
+<PageTitle>新增請款單｜請款收款追蹤</PageTitle>
+
+<a href="invoices">← 回請款單列表</a>
+<h1 class="h3 my-3">新增請款單</h1>
+
+<ErrorAlert Message="@error" />
+
+@if (customers is null)
+{
+    <p>載入中…</p>
+}
+else if (customers.Count == 0)
+{
+    <div class="alert alert-info">還沒有客戶，請先到 <a href="customers">客戶</a> 頁面新增。</div>
+}
+else
+{
+    <div class="card mb-3">
+        <div class="card-body row g-3">
+            <div class="col-md-5">
+                <label class="form-label">客戶</label>
+                <select class="form-select" @bind="customerId">
+                    <option value="0">請選擇客戶</option>
+                    @foreach (var c in customers)
+                    {
+                        <option value="@c.Id">@c.Name（付款 @c.PaymentTermsDays 天）</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">開立日</label>
+                <input type="date" class="form-control" @bind="issueDate" />
+            </div>
+            <div class="col-md-4 d-flex align-items-end">
+                <div class="form-check mb-2">
+                    <input id="includeTax" type="checkbox" class="form-check-input" @bind="includeTax" />
+                    <label class="form-check-label" for="includeTax">加 5% 營業稅</label>
+                </div>
+            </div>
+            <div class="col-12">
+                <label class="form-label">備註</label>
+                <input class="form-control" @bind="note" placeholder="例如：信義路住宅浴室翻修" />
+            </div>
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table align-middle">
+            <thead>
+                <tr>
+                    <th>品項說明</th>
+                    <th style="width: 110px">數量</th>
+                    <th style="width: 150px">單價</th>
+                    <th class="text-end" style="width: 130px">金額</th>
+                    <th style="width: 50px"></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var item in items)
+                {
+                    <tr>
+                        <td><input class="form-control" @bind="item.Description" placeholder="例如：浴室管線更新" /></td>
+                        <td><input type="number" class="form-control" min="0" step="0.01" @bind="item.Quantity" /></td>
+                        <td><input type="number" class="form-control" min="0" step="1" @bind="item.UnitPrice" /></td>
+                        <td class="text-end">@Labels.Money(Amount(item))</td>
+                        <td>
+                            <button type="button" class="btn btn-sm btn-outline-danger" title="刪除品項"
+                                    disabled="@(items.Count == 1)" @onclick="() => RemoveItem(item)">✕</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+            <tfoot>
+                <tr>
+                    <td colspan="5">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="AddItem">＋ 新增品項</button>
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="3" class="text-end">小計</td>
+                    <td class="text-end">@Labels.Money(Subtotal)</td>
+                    <td></td>
+                </tr>
+                <tr>
+                    <td colspan="3" class="text-end">稅額</td>
+                    <td class="text-end">@Labels.Money(Tax)</td>
+                    <td></td>
+                </tr>
+                <tr class="fw-bold">
+                    <td colspan="3" class="text-end">總額</td>
+                    <td class="text-end">@Labels.Money(Total)</td>
+                    <td></td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+
+    <p class="small text-muted">畫面上的金額是預覽，實際金額以伺服器計算為準。</p>
+
+    <div class="d-flex gap-2">
+        <button class="btn btn-outline-primary" disabled="@saving" @onclick="() => SaveAsync(issue: false)">存成草稿</button>
+        <button class="btn btn-primary" disabled="@saving" @onclick="() => SaveAsync(issue: true)">儲存並開立</button>
+        <a class="btn btn-link" href="invoices">取消</a>
+    </div>
+}
+
+@code {
+    private List<CustomerDto>? customers;
+    private int customerId;
+    private DateOnly issueDate = Labels.Today;
+    private bool includeTax = true;
+    private string? note;
+    private List<InvoiceItemRequest> items = new() { new InvoiceItemRequest() };
+    private bool saving;
+    private string? error;
+
+    // 和後端 InvoiceCalculator 用同樣的四捨五入規則
+    private static decimal Amount(InvoiceItemRequest i) =>
+        Math.Round(i.Quantity * i.UnitPrice, 0, MidpointRounding.AwayFromZero);
+
+    private decimal Subtotal => items.Sum(i => Amount(i));
+    private decimal Tax => includeTax ? Math.Round(Subtotal * 0.05m, 0, MidpointRounding.AwayFromZero) : 0m;
+    private decimal Total => Subtotal + Tax;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            customers = await Api.GetCustomersAsync();
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+            customers = new();
+        }
+    }
+
+    private void AddItem() => items.Add(new InvoiceItemRequest());
+
+    private void RemoveItem(InvoiceItemRequest item) => items.Remove(item);
+
+    private async Task SaveAsync(bool issue)
+    {
+        error = null;
+
+        if (customerId == 0)
+        {
+            error = "請選擇客戶。";
+            return;
+        }
+
+        if (items.Any(i => string.IsNullOrWhiteSpace(i.Description)))
+        {
+            error = "每個品項都要填寫說明。";
+            return;
+        }
+
+        saving = true;
+        try
+        {
+            var created = await Api.CreateInvoiceAsync(new SaveInvoiceRequest
+            {
+                CustomerId = customerId,
+                IssueDate = issueDate,
+                IncludeTax = includeTax,
+                Note = note,
+                Items = items
+            });
+
+            if (issue)
+                await Api.IssueInvoiceAsync(created.Id);
+
+            Nav.NavigateTo($"invoices/{created.Id}");
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+}

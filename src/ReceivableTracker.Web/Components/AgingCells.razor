@@ -1,0 +1,14 @@
+@* 帳齡表的金額欄位，客戶列和合計列共用 *@
+<td class="text-end">@Show(Amounts.NotDue)</td>
+<td class="text-end">@Show(Amounts.Days1To30)</td>
+<td class="text-end">@Show(Amounts.Days31To60)</td>
+<td class="text-end text-danger">@Show(Amounts.Days61To90)</td>
+<td class="text-end text-danger">@Show(Amounts.Over90)</td>
+<td class="text-end fw-bold">@Labels.Money(Amounts.Total)</td>
+
+@code {
+    [Parameter, EditorRequired] public AgingAmounts Amounts { get; set; } = new();
+
+    // 0 顯示成「—」，表格比較好讀
+    private static string Show(decimal value) => value == 0 ? "—" : Labels.Money(value);
+}

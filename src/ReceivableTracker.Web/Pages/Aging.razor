@@ -1,0 +1,95 @@
+@page "/aging"
+@inject ApiClient Api
+
+<PageTitle>帳齡分析｜請款收款追蹤</PageTitle>
+
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+    <h1 class="h3 mb-0">帳齡分析</h1>
+    <div class="d-flex gap-2 align-items-end d-print-none">
+        <div>
+            <label class="form-label small mb-1">基準日</label>
+            <input type="date" class="form-control" max="@maxDate" @bind="asOf" />
+        </div>
+        <button class="btn btn-primary" @onclick="LoadAsync">查詢</button>
+        <button class="btn btn-outline-secondary" onclick="window.print()">列印</button>
+    </div>
+</div>
+
+<ErrorAlert Message="@error" />
+
+@if (report is not null)
+{
+    <p class="text-muted">統計至 @Labels.Date(report.AsOf)，依「逾期天數」分組。</p>
+
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-lg"><SummaryCard Title="未到期" Value="@Labels.Money(report.Totals.NotDue)" Color="secondary" /></div>
+        <div class="col-6 col-lg"><SummaryCard Title="逾期 1–30 天" Value="@Labels.Money(report.Totals.Days1To30)" Color="warning" /></div>
+        <div class="col-6 col-lg"><SummaryCard Title="逾期 31–60 天" Value="@Labels.Money(report.Totals.Days31To60)" Color="warning" /></div>
+        <div class="col-6 col-lg"><SummaryCard Title="逾期 61–90 天" Value="@Labels.Money(report.Totals.Days61To90)" Color="danger" /></div>
+        <div class="col-6 col-lg"><SummaryCard Title="逾期 90 天以上" Value="@Labels.Money(report.Totals.Over90)" Color="danger" /></div>
+    </div>
+
+    if (report.Customers.Count == 0)
+    {
+        <p class="text-muted">這一天沒有未收款項。</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle">
+                <thead>
+                    <tr>
+                        <th>客戶</th>
+                        <th class="text-end">未到期</th>
+                        <th class="text-end">1–30 天</th>
+                        <th class="text-end">31–60 天</th>
+                        <th class="text-end">61–90 天</th>
+                        <th class="text-end">90 天以上</th>
+                        <th class="text-end">合計</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var c in report.Customers)
+                    {
+                        <tr>
+                            <td><a href="@($"statement?customerId={c.CustomerId}")">@c.CustomerName</a></td>
+                            <AgingCells Amounts="c.Amounts" />
+                        </tr>
+                    }
+                </tbody>
+                <tfoot class="fw-bold">
+                    <tr>
+                        <td>合計</td>
+                        <AgingCells Amounts="report.Totals" />
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    }
+}
+else if (error is null)
+{
+    <p>載入中…</p>
+}
+
+@code {
+    private AgingReportDto? report;
+    private DateOnly asOf = Labels.Today;
+    private readonly string maxDate = Labels.Today.ToString("yyyy-MM-dd");
+    private string? error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        error = null;
+        try
+        {
+            report = await Api.GetAgingAsync(asOf);
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+    }
+}

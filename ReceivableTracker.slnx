@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/ReceivableTracker.Api/ReceivableTracker.Api.csproj" />
+    <Project Path="src/ReceivableTracker.Web/ReceivableTracker.Web.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ReceivableTracker.Tests/ReceivableTracker.Tests.csproj" />

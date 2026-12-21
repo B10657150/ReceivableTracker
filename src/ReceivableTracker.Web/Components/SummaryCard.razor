@@ -1,0 +1,19 @@
+<div class="card h-100 border-@Color">
+    <div class="card-body">
+        <div class="text-muted small">@Title</div>
+        <div class="fs-3 fw-bold text-@Color">@Value</div>
+        @if (!string.IsNullOrWhiteSpace(Sub))
+        {
+            <div class="small text-muted">@Sub</div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public string Title { get; set; } = string.Empty;
+    [Parameter] public string Value { get; set; } = string.Empty;
+    [Parameter] public string? Sub { get; set; }
+
+    /// <summary>Bootstrap 顏色：primary、danger、warning、success…</summary>
+    [Parameter] public string Color { get; set; } = "secondary";
+}

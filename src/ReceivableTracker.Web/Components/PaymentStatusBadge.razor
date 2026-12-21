@@ -1,0 +1,26 @@
+<span class="badge @CssClass">@Text</span>
+
+@code {
+    [Parameter] public InvoiceStatus InvoiceState { get; set; }
+    [Parameter] public PaymentStatus PaymentState { get; set; }
+    [Parameter] public bool IsOverdue { get; set; }
+    [Parameter] public int OverdueDays { get; set; }
+
+    // 優先順序：草稿／作廢 → 逾期 → 收款狀態
+    private string CssClass =>
+        InvoiceState == InvoiceStatus.Draft ? "text-bg-secondary" :
+        InvoiceState == InvoiceStatus.Void ? "text-bg-dark" :
+        IsOverdue ? "text-bg-danger" :
+        PaymentState switch
+        {
+            PaymentStatus.Paid => "text-bg-success",
+            PaymentStatus.PartiallyPaid => "text-bg-warning",
+            _ => "text-bg-primary"
+        };
+
+    private string Text =>
+        InvoiceState == InvoiceStatus.Draft ? "草稿" :
+        InvoiceState == InvoiceStatus.Void ? "作廢" :
+        IsOverdue ? $"逾期 {OverdueDays} 天" :
+        Labels.Of(PaymentState);
+}

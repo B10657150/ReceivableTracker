@@ -1,0 +1,177 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using ReceivableTracker.Web.Models;
+
+namespace ReceivableTracker.Web.Services;
+
+/// <summary>
+/// 所有 API 呼叫集中在這裡，頁面只要注入 ApiClient 就能用。
+/// 失敗時統一丟出 ApiException，訊息直接取自後端的 ProblemDetails。
+/// </summary>
+public class ApiClient
+{
+    private readonly HttpClient _http;
+
+    // 和後端一致：camelCase、enum 用字串
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    public ApiClient(HttpClient http)
+    {
+        _http = http;
+    }
+
+    // ───────── 客戶 ─────────
+
+    public Task<List<CustomerDto>> GetCustomersAsync(string? keyword = null) =>
+        GetAsync<List<CustomerDto>>("api/customers" + Query(("keyword", keyword)));
+
+    public Task<CustomerDto> CreateCustomerAsync(SaveCustomerRequest request) =>
+        SendAsync<CustomerDto>(HttpMethod.Post, "api/customers", request);
+
+    public Task<CustomerDto> UpdateCustomerAsync(int id, SaveCustomerRequest request) =>
+        SendAsync<CustomerDto>(HttpMethod.Put, $"api/customers/{id}", request);
+
+    public Task DeleteCustomerAsync(int id) =>
+        SendAsync(HttpMethod.Delete, $"api/customers/{id}");
+
+    // ───────── 請款單 ─────────
+
+    public Task<List<InvoiceSummaryDto>> GetInvoicesAsync(
+        InvoiceStatus? status = null,
+        PaymentStatus? paymentStatus = null,
+        bool? overdue = null,
+        int? customerId = null) =>
+        GetAsync<List<InvoiceSummaryDto>>("api/invoices" + Query(
+            ("status", status),
+            ("paymentStatus", paymentStatus),
+            ("overdue", overdue),
+            ("customerId", customerId)));
+
+    public Task<InvoiceDto> GetInvoiceAsync(int id) =>
+        GetAsync<InvoiceDto>($"api/invoices/{id}");
+
+    public Task<InvoiceDto> CreateInvoiceAsync(SaveInvoiceRequest request) =>
+        SendAsync<InvoiceDto>(HttpMethod.Post, "api/invoices", request);
+
+    public Task<InvoiceDto> IssueInvoiceAsync(int id) =>
+        SendAsync<InvoiceDto>(HttpMethod.Post, $"api/invoices/{id}/issue");
+
+    public Task<InvoiceDto> VoidInvoiceAsync(int id) =>
+        SendAsync<InvoiceDto>(HttpMethod.Post, $"api/invoices/{id}/void");
+
+    public Task DeleteInvoiceAsync(int id) =>
+        SendAsync(HttpMethod.Delete, $"api/invoices/{id}");
+
+    // ───────── 收款 ─────────
+
+    public Task<InvoiceDto> AddPaymentAsync(int invoiceId, AddPaymentRequest request) =>
+        SendAsync<InvoiceDto>(HttpMethod.Post, $"api/invoices/{invoiceId}/payments", request);
+
+    public Task DeletePaymentAsync(int paymentId) =>
+        SendAsync(HttpMethod.Delete, $"api/payments/{paymentId}");
+
+    // ───────── 報表 ─────────
+
+    public Task<ReceivableSummaryDto> GetSummaryAsync(int dueSoonDays = 7) =>
+        GetAsync<ReceivableSummaryDto>("api/receivables/summary" + Query(("dueSoonDays", dueSoonDays)));
+
+    public Task<List<InvoiceSummaryDto>> GetUpcomingAsync(int days = 7) =>
+        GetAsync<List<InvoiceSummaryDto>>("api/receivables/upcoming" + Query(("days", days)));
+
+    public Task<AgingReportDto> GetAgingAsync(DateOnly? asOf = null) =>
+        GetAsync<AgingReportDto>("api/receivables/aging" + Query(("asOf", asOf)));
+
+    public Task<CustomerStatementDto> GetStatementAsync(int customerId, int year, int month) =>
+        GetAsync<CustomerStatementDto>($"api/customers/{customerId}/statement" + Query(("year", year), ("month", month)));
+
+    // ───────── 共用 ─────────
+
+    private async Task<T> GetAsync<T>(string url)
+    {
+        using var response = await SendCoreAsync(HttpMethod.Get, url, body: null);
+        return await ReadAsync<T>(response);
+    }
+
+    private async Task<T> SendAsync<T>(HttpMethod method, string url, object? body = null)
+    {
+        using var response = await SendCoreAsync(method, url, body);
+        return await ReadAsync<T>(response);
+    }
+
+    private async Task SendAsync(HttpMethod method, string url, object? body = null)
+    {
+        using var response = await SendCoreAsync(method, url, body);
+        await EnsureSuccessAsync(response);
+    }
+
+    private async Task<HttpResponseMessage> SendCoreAsync(HttpMethod method, string url, object? body)
+    {
+        using var request = new HttpRequestMessage(method, url);
+        if (body is not null)
+            request.Content = JsonContent.Create(body, body.GetType(), options: Json);
+
+        try
+        {
+            return await _http.SendAsync(request);
+        }
+        catch (HttpRequestException)
+        {
+            throw new ApiException(0, $"無法連線到 API（{_http.BaseAddress}），請確認 API 已經啟動。");
+        }
+    }
+
+    private static async Task<T> ReadAsync<T>(HttpResponseMessage response)
+    {
+        await EnsureSuccessAsync(response);
+        return (await response.Content.ReadFromJsonAsync<T>(Json))!;
+    }
+
+    /// <summary>失敗時把後端的錯誤訊息取出來，轉成 ApiException</summary>
+    private static async Task EnsureSuccessAsync(HttpResponseMessage response)
+    {
+        if (response.IsSuccessStatusCode)
+            return;
+
+        var message = $"伺服器回應錯誤（{(int)response.StatusCode}）。";
+
+        try
+        {
+            var problem = await response.Content.ReadFromJsonAsync<ApiProblem>(Json);
+            if (problem?.Errors is { Count: > 0 })
+                message = string.Join("；", problem.Errors.SelectMany(e => e.Value));   // 欄位驗證錯誤
+            else if (!string.IsNullOrWhiteSpace(problem?.Detail))
+                message = problem.Detail;
+            else if (!string.IsNullOrWhiteSpace(problem?.Title))
+                message = problem.Title;
+        }
+        catch (Exception ex) when (ex is JsonException or NotSupportedException)
+        {
+            // 回應不是 JSON，就用預設訊息
+        }
+
+        throw new ApiException((int)response.StatusCode, message);
+    }
+
+    /// <summary>組查詢字串，值是 null 的參數會略過</summary>
+    private static string Query(params (string Key, object? Value)[] parameters)
+    {
+        var parts = parameters
+            .Where(p => p.Value is not null)
+            .Select(p => $"{p.Key}={Uri.EscapeDataString(Format(p.Value!))}")
+            .Where(p => !p.EndsWith('='))
+            .ToList();
+
+        return parts.Count == 0 ? string.Empty : "?" + string.Join("&", parts);
+    }
+
+    private static string Format(object value) => value switch
+    {
+        DateOnly d => d.ToString("yyyy-MM-dd"),
+        bool b => b ? "true" : "false",
+        _ => value.ToString() ?? string.Empty
+    };
+}

@@ -30,6 +30,15 @@ builder.Services.AddControllers()
         // enum 在 JSON 裡顯示成 "Draft" 而不是 0
         o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
+// CORS：允許 Blazor 前端（不同的網址／Port）呼叫 API。允許的來源設定在 appsettings.json
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+                     ?? new[] { "http://localhost:5090" };
+builder.Services.AddCors(options =>
+    options.AddPolicy("Web", policy => policy
+        .WithOrigins(allowedOrigins)
+        .AllowAnyHeader()
+        .AllowAnyMethod()));
+
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
@@ -44,6 +53,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.UseCors("Web");
 app.MapControllers();
 
 app.Run();

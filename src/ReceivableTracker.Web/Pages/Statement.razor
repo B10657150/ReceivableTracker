@@ -1,0 +1,166 @@
+@page "/statement"
+@inject ApiClient Api
+
+<PageTitle>客戶對帳表｜請款收款追蹤</PageTitle>
+
+<h1 class="h3 mb-3 d-print-none">客戶月結對帳表</h1>
+
+<div class="row g-2 align-items-end mb-3 d-print-none">
+    <div class="col-sm-6 col-lg-4">
+        <label class="form-label small">客戶</label>
+        <select class="form-select" @bind="selectedCustomerId">
+            <option value="0">請選擇客戶</option>
+            @foreach (var c in customers)
+            {
+                <option value="@c.Id">@c.Name</option>
+            }
+        </select>
+    </div>
+    <div class="col-6 col-sm-3 col-lg-2">
+        <label class="form-label small">年</label>
+        <input type="number" class="form-control" min="2000" max="2100" @bind="year" />
+    </div>
+    <div class="col-6 col-sm-3 col-lg-2">
+        <label class="form-label small">月</label>
+        <select class="form-select" @bind="month">
+            @for (var m = 1; m <= 12; m++)
+            {
+                <option value="@m">@m 月</option>
+            }
+        </select>
+    </div>
+    <div class="col-lg-4 d-flex gap-2">
+        <button class="btn btn-primary" @onclick="LoadAsync">查詢</button>
+        <button class="btn btn-outline-secondary" disabled="@(statement is null)" onclick="window.print()">列印</button>
+    </div>
+</div>
+
+<ErrorAlert Message="@error" />
+
+@if (loading)
+{
+    <p>載入中…</p>
+}
+else if (statement is not null)
+{
+    <div class="mb-3">
+        <h2 class="h4 mb-1">@statement.CustomerName　@statement.Year 年 @statement.Month 月 對帳表</h2>
+        <div class="text-muted">期間：@Labels.Date(statement.PeriodStart) ～ @Labels.Date(statement.PeriodEnd)</div>
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-6 col-lg-3"><SummaryCard Title="期初餘額" Value="@Labels.Money(statement.OpeningBalance)" /></div>
+        <div class="col-6 col-lg-3"><SummaryCard Title="本期請款" Value="@Labels.Money(statement.InvoicedAmount)" Color="primary" /></div>
+        <div class="col-6 col-lg-3"><SummaryCard Title="本期收款" Value="@Labels.Money(statement.ReceivedAmount)" Color="success" /></div>
+        <div class="col-6 col-lg-3"><SummaryCard Title="期末餘額" Value="@Labels.Money(statement.ClosingBalance)" Color="danger" /></div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-sm align-middle">
+            <thead>
+                <tr>
+                    <th>日期</th>
+                    <th>類型</th>
+                    <th>單號</th>
+                    <th>說明</th>
+                    <th class="text-end">請款</th>
+                    <th class="text-end">收款</th>
+                    <th class="text-end">餘額</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr class="table-light">
+                    <td>@Labels.Date(statement.PeriodStart)</td>
+                    <td colspan="5">期初餘額</td>
+                    <td class="text-end">@Labels.Money(statement.OpeningBalance)</td>
+                </tr>
+                @foreach (var line in statement.Lines)
+                {
+                    <tr>
+                        <td>@Labels.Date(line.Date)</td>
+                        <td>
+                            <span class="badge @(line.Type == StatementLineType.Invoice ? "text-bg-primary" : "text-bg-success")">
+                                @Labels.Of(line.Type)
+                            </span>
+                        </td>
+                        <td>@line.InvoiceNo</td>
+                        <td>@line.Description</td>
+                        <td class="text-end">@(line.Debit == 0 ? "" : Labels.Money(line.Debit))</td>
+                        <td class="text-end">@(line.Credit == 0 ? "" : Labels.Money(line.Credit))</td>
+                        <td class="text-end">@Labels.Money(line.Balance)</td>
+                    </tr>
+                }
+                @if (statement.Lines.Count == 0)
+                {
+                    <tr><td colspan="7" class="text-muted text-center">本月沒有請款或收款紀錄</td></tr>
+                }
+            </tbody>
+            <tfoot class="fw-bold">
+                <tr>
+                    <td colspan="4">本期合計／期末餘額</td>
+                    <td class="text-end">@Labels.Money(statement.InvoicedAmount)</td>
+                    <td class="text-end">@Labels.Money(statement.ReceivedAmount)</td>
+                    <td class="text-end">@Labels.Money(statement.ClosingBalance)</td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+}
+
+@code {
+    // 從客戶頁、帳齡頁點過來時會帶 ?customerId=
+    [SupplyParameterFromQuery] public int? CustomerId { get; set; }
+
+    private List<CustomerDto> customers = new();
+    private CustomerStatementDto? statement;
+    private int selectedCustomerId;
+    private int year = Labels.Today.Year;
+    private int month = Labels.Today.Month;
+    private bool loading;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            customers = await Api.GetCustomersAsync();
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+            return;
+        }
+
+        if (CustomerId is int id && customers.Any(c => c.Id == id))
+        {
+            selectedCustomerId = id;
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        error = null;
+
+        if (selectedCustomerId == 0)
+        {
+            error = "請選擇客戶。";
+            return;
+        }
+
+        loading = true;
+        try
+        {
+            statement = await Api.GetStatementAsync(selectedCustomerId, year, month);
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+            statement = null;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+}

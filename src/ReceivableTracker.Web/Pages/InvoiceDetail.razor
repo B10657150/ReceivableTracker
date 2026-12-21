@@ -1,0 +1,288 @@
+@page "/invoices/{Id:int}"
+@inject ApiClient Api
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<PageTitle>@(invoice?.InvoiceNo ?? "請款單")｜請款收款追蹤</PageTitle>
+
+<a href="invoices" class="d-print-none">← 回請款單列表</a>
+
+<div class="mt-3">
+    <ErrorAlert Message="@error" />
+    @if (success is not null)
+    {
+        <div class="alert alert-success d-print-none">@success</div>
+    }
+</div>
+
+@if (invoice is null)
+{
+    if (error is null)
+    {
+        <p>載入中…</p>
+    }
+}
+else
+{
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+        <div>
+            <h1 class="h3 mb-1">
+                @invoice.InvoiceNo
+                <PaymentStatusBadge InvoiceState="invoice.Status" PaymentState="invoice.PaymentStatus"
+                                    IsOverdue="invoice.IsOverdue" OverdueDays="invoice.OverdueDays" />
+            </h1>
+            <div class="text-muted">@invoice.CustomerName　@invoice.Note</div>
+        </div>
+        <div class="d-flex gap-2 d-print-none">
+            @if (invoice.Status == InvoiceStatus.Draft)
+            {
+                <button class="btn btn-primary" disabled="@busy" @onclick="IssueAsync">開立</button>
+                <button class="btn btn-outline-danger" disabled="@busy" @onclick="DeleteDraftAsync">刪除草稿</button>
+            }
+            @if (invoice.Status == InvoiceStatus.Issued && invoice.Payments.Count == 0)
+            {
+                <button class="btn btn-outline-danger" disabled="@busy" @onclick="VoidAsync">作廢</button>
+            }
+            <button class="btn btn-outline-secondary" onclick="window.print()">列印</button>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-sm-6 col-lg-3">
+            <SummaryCard Title="開立日／到期日"
+                         Value="@Labels.Date(invoice.DueDate)"
+                         Sub="@($"{Labels.Date(invoice.IssueDate)} 開立")" />
+        </div>
+        <div class="col-sm-6 col-lg-3">
+            <SummaryCard Title="總額" Color="primary" Value="@Labels.Money(invoice.Total)"
+                         Sub="@($"小計 {Labels.Money(invoice.Subtotal)}＋稅 {Labels.Money(invoice.Tax)}")" />
+        </div>
+        <div class="col-sm-6 col-lg-3">
+            <SummaryCard Title="已收" Color="success" Value="@Labels.Money(invoice.PaidAmount)"
+                         Sub="@($"{invoice.Payments.Count} 筆收款")" />
+        </div>
+        <div class="col-sm-6 col-lg-3">
+            <SummaryCard Title="未收" Color="@(invoice.IsOverdue ? "danger" : "warning")"
+                         Value="@Labels.Money(invoice.Status == InvoiceStatus.Issued ? invoice.Balance : 0)"
+                         Sub="@(invoice.IsOverdue ? $"已逾期 {invoice.OverdueDays} 天" : null)" />
+        </div>
+    </div>
+
+    <h2 class="h5">品項</h2>
+    <div class="table-responsive mb-4">
+        <table class="table table-sm align-middle">
+            <thead>
+                <tr>
+                    <th>說明</th>
+                    <th class="text-end">數量</th>
+                    <th class="text-end">單價</th>
+                    <th class="text-end">金額</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var item in invoice.Items)
+                {
+                    <tr>
+                        <td>@item.Description</td>
+                        <td class="text-end">@item.Quantity.ToString("0.##")</td>
+                        <td class="text-end">@Labels.Money(item.UnitPrice)</td>
+                        <td class="text-end">@Labels.Money(item.Amount)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <h2 class="h5">收款紀錄</h2>
+    if (invoice.Payments.Count == 0)
+    {
+        <p class="text-muted">還沒有收款紀錄。</p>
+    }
+    else
+    {
+        <div class="table-responsive mb-4">
+            <table class="table table-sm align-middle">
+                <thead>
+                    <tr>
+                        <th>收款日</th>
+                        <th>方式</th>
+                        <th>備註</th>
+                        <th class="text-end">金額</th>
+                        <th class="d-print-none"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var p in invoice.Payments)
+                    {
+                        <tr>
+                            <td>@Labels.Date(p.PaidDate)</td>
+                            <td>@Labels.Of(p.Method)</td>
+                            <td>@p.Note</td>
+                            <td class="text-end">@Labels.Money(p.Amount)</td>
+                            <td class="text-end d-print-none">
+                                <button class="btn btn-sm btn-outline-danger" disabled="@busy"
+                                        @onclick="() => DeletePaymentAsync(p)">刪除</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    if (CanReceive)
+    {
+        <div class="card d-print-none">
+            <div class="card-body">
+                <h2 class="h5">新增收款</h2>
+                <div class="row g-2 align-items-end">
+                    <div class="col-sm-6 col-lg-3">
+                        <label class="form-label small">收款日</label>
+                        <input type="date" class="form-control" @bind="paidDate" />
+                    </div>
+                    <div class="col-sm-6 col-lg-2">
+                        <label class="form-label small">金額</label>
+                        <input type="number" class="form-control" min="1" step="1" @bind="payment.Amount" />
+                    </div>
+                    <div class="col-sm-6 col-lg-2">
+                        <label class="form-label small">方式</label>
+                        <select class="form-select" @bind="payment.Method">
+                            @foreach (var m in Enum.GetValues<PaymentMethod>())
+                            {
+                                <option value="@m">@Labels.Of(m)</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-sm-6 col-lg-3">
+                        <label class="form-label small">備註</label>
+                        <input class="form-control" @bind="payment.Note" placeholder="例如：第一期款" />
+                    </div>
+                    <div class="col-lg-2">
+                        <button class="btn btn-success w-100" disabled="@busy" @onclick="AddPaymentAsync">收款</button>
+                    </div>
+                </div>
+                <div class="small text-muted mt-2">未收金額 @Labels.Money(invoice.Balance) 元</div>
+            </div>
+        </div>
+    }
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private InvoiceDto? invoice;
+    private AddPaymentRequest payment = new();
+    private DateOnly paidDate = Labels.Today;
+    private bool busy;
+    private string? error;
+    private string? success;
+
+    private bool CanReceive => invoice is { Status: InvoiceStatus.Issued, Balance: > 0m };
+
+    protected override async Task OnParametersSetAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            invoice = await Api.GetInvoiceAsync(Id);
+            ResetPaymentForm();
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    /// <summary>收款金額預設帶入未收金額，大部分情況直接按「收款」就好</summary>
+    private void ResetPaymentForm()
+    {
+        payment = new AddPaymentRequest
+        {
+            Amount = invoice?.Balance ?? 0,
+            Method = PaymentMethod.BankTransfer
+        };
+        paidDate = Labels.Today;
+    }
+
+    /// <summary>執行一個操作：成功就更新畫面並顯示訊息，失敗就顯示錯誤</summary>
+    private async Task RunAsync(Func<Task<InvoiceDto?>> action, string successMessage)
+    {
+        busy = true;
+        error = null;
+        success = null;
+
+        try
+        {
+            var updated = await action();
+            if (updated is not null)
+            {
+                invoice = updated;
+                ResetPaymentForm();
+            }
+            else
+            {
+                await LoadAsync();
+            }
+            success = successMessage;
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private Task IssueAsync() =>
+        RunAsync(async () => await Api.IssueInvoiceAsync(Id), "請款單已開立。");
+
+    private async Task VoidAsync()
+    {
+        if (!await ConfirmAsync("確定要作廢這張請款單嗎？作廢後無法復原。"))
+            return;
+
+        await RunAsync(async () => await Api.VoidInvoiceAsync(Id), "請款單已作廢。");
+    }
+
+    private async Task DeleteDraftAsync()
+    {
+        if (!await ConfirmAsync("確定要刪除這張草稿嗎？"))
+            return;
+
+        try
+        {
+            await Api.DeleteInvoiceAsync(Id);
+            Nav.NavigateTo("invoices");
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    private async Task AddPaymentAsync()
+    {
+        payment.PaidDate = paidDate;
+        var message = $"已收款 {Labels.Money(payment.Amount)} 元。";
+
+        await RunAsync(async () => await Api.AddPaymentAsync(Id, payment), message);
+    }
+
+    private async Task DeletePaymentAsync(PaymentDto p)
+    {
+        if (!await ConfirmAsync($"確定要刪除 {Labels.Date(p.PaidDate)} 的收款 {Labels.Money(p.Amount)} 元嗎？"))
+            return;
+
+        await RunAsync(async () =>
+        {
+            await Api.DeletePaymentAsync(p.Id);
+            return null;
+        }, "收款紀錄已刪除。");
+    }
+
+    private Task<bool> ConfirmAsync(string message) =>
+        JS.InvokeAsync<bool>("confirm", message).AsTask();
+}
