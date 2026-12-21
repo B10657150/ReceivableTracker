@@ -1,0 +1,64 @@
+using Microsoft.EntityFrameworkCore;
+using ReceivableTracker.Api.Entities;
+
+namespace ReceivableTracker.Api.Data;
+
+public class AppDbContext : DbContext
+{
+    public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
+
+    public DbSet<Customer> Customers => Set<Customer>();
+    public DbSet<Invoice> Invoices => Set<Invoice>();
+    public DbSet<InvoiceItem> InvoiceItems => Set<InvoiceItem>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Customer>(e =>
+        {
+            e.ToTable("customers");
+            e.Property(x => x.Name).HasMaxLength(100).IsRequired();
+            e.Property(x => x.ContactName).HasMaxLength(50);
+            e.Property(x => x.Phone).HasMaxLength(30);
+            e.Property(x => x.Email).HasMaxLength(100);
+            e.Property(x => x.TaxId).HasMaxLength(8);
+        });
+
+        modelBuilder.Entity<Invoice>(e =>
+        {
+            e.ToTable("invoices");
+            e.Property(x => x.InvoiceNo).HasMaxLength(30).IsRequired();
+            e.HasIndex(x => x.InvoiceNo).IsUnique();
+
+            // 金額一律用 numeric，避免浮點誤差
+            e.Property(x => x.Subtotal).HasPrecision(14, 2);
+            e.Property(x => x.Tax).HasPrecision(14, 2);
+            e.Property(x => x.Total).HasPrecision(14, 2);
+
+            // enum 存成文字，資料庫裡直接看得懂
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+
+            e.Property(x => x.Note).HasMaxLength(500);
+
+            // 客戶有請款單時不能直接刪掉客戶
+            e.HasOne(x => x.Customer)
+             .WithMany(c => c.Invoices)
+             .HasForeignKey(x => x.CustomerId)
+             .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<InvoiceItem>(e =>
+        {
+            e.ToTable("invoice_items");
+            e.Property(x => x.Description).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Quantity).HasPrecision(12, 2);
+            e.Property(x => x.UnitPrice).HasPrecision(14, 2);
+            e.Property(x => x.Amount).HasPrecision(14, 2);
+
+            // 刪除請款單時一併刪除品項
+            e.HasOne(x => x.Invoice)
+             .WithMany(i => i.Items)
+             .HasForeignKey(x => x.InvoiceId)
+             .OnDelete(DeleteBehavior.Cascade);
+        });
+    }
+}
