@@ -25,14 +25,14 @@ services:
       Database__SeedDemoDataIfEmpty: "true"
       Cors__AllowedOrigins__0: http://localhost:8081
     ports:
-      - "8080:8080"
+      - "8082:8080"   # 本機 8080 常被其他專案佔用（例如 OrderReport），改用 8082
 
   web:
     build: ./src/ReceivableTracker.Web
     depends_on:
       - api
     environment:
-      API_BASE_URL: http://localhost:8080/
+      API_BASE_URL: http://localhost:8082/
     ports:
       - "8081:80"
 

@@ -24,4 +24,8 @@ RUN chmod +x /docker-entrypoint.d/40-api-config.sh
 
 COPY --from=build /app/wwwroot /usr/share/nginx/html
 
+# 原始檔的權限可能只有擁有者可讀（-rw-------），nginx 會回 403；
+# 統一改成所有人可讀，資料夾可進入。啟動腳本要能寫設定檔，所以資料夾也開放寫入給 root
+RUN chmod -R a+rX /usr/share/nginx/html
+
 EXPOSE 80

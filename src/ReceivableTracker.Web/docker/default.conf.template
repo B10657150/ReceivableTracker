@@ -11,7 +11,7 @@ server {
     }
 
     # 設定檔不要快取，改了 API 網址馬上生效
-    location = /appsettings.Production.json {
+    location = /appsettings.json {
         add_header Cache-Control "no-store";
     }
 }
