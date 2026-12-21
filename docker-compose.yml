@@ -1,0 +1,40 @@
+# 在自己電腦上用 Docker 跑整套系統（資料庫 + API + 前端），確認部署前一切正常：
+#   docker compose up --build
+# 打開 http://localhost:8081 ，帳號 admin、密碼 admin123（開發模式預設值）
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: receivable_tracker
+    ports:
+      - "5433:5432"   # 避開本機已經在跑的 PostgreSQL（5432）
+    volumes:
+      - db-data:/var/lib/postgresql/data
+
+  api:
+    build: ./src/ReceivableTracker.Api
+    depends_on:
+      - db
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development        # 開發模式：使用預設帳密 admin / admin123
+      DATABASE_URL: postgres://postgres:postgres@db:5432/receivable_tracker
+      Database__MigrateOnStartup: "true"
+      Database__SeedDemoDataIfEmpty: "true"
+      Cors__AllowedOrigins__0: http://localhost:8081
+    ports:
+      - "8080:8080"
+
+  web:
+    build: ./src/ReceivableTracker.Web
+    depends_on:
+      - api
+    environment:
+      API_BASE_URL: http://localhost:8080/
+    ports:
+      - "8081:80"
+
+volumes:
+  db-data:

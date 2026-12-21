@@ -1,16 +1,51 @@
 @inherits LayoutComponentBase
-<div class="page">
-    <div class="sidebar d-print-none">
-        <NavMenu />
-    </div>
+@inject AuthService Auth
+@inject NavigationManager Nav
 
-    <main>
-        <div class="top-row px-4 d-print-none">
-            <span class="text-muted small">大安水電行（示範資料）</span>
+@* 進到任何頁面前先確認有沒有登入；確認完才顯示頁面，避免頁面先打 API 拿到 401 *@
+@if (!loginChecked)
+{
+    <p class="p-4 text-muted">載入中…</p>
+}
+else
+{
+    <div class="page">
+        <div class="sidebar d-print-none">
+            <NavMenu />
         </div>
 
-        <article class="content px-4">
-            @Body
-        </article>
-    </main>
-</div>
+        <main>
+            <div class="top-row px-4 d-print-none">
+                <span class="text-muted small me-3">大安水電行（示範資料）</span>
+                <span class="small me-2">👤 @Auth.Username</span>
+                <button class="btn btn-sm btn-outline-secondary" @onclick="LogoutAsync">登出</button>
+            </div>
+
+            <article class="content px-4">
+                @Body
+            </article>
+        </main>
+    </div>
+}
+
+@code {
+    private bool loginChecked;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!await Auth.IsLoggedInAsync())
+        {
+            var returnUrl = Uri.EscapeDataString(Nav.ToBaseRelativePath(Nav.Uri));
+            Nav.NavigateTo($"login?returnUrl={returnUrl}");
+            return;
+        }
+
+        loginChecked = true;
+    }
+
+    private async Task LogoutAsync()
+    {
+        await Auth.LogoutAsync();
+        Nav.NavigateTo("login");
+    }
+}

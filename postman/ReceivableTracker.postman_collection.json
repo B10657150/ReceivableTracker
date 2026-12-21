@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "65be89af-2f15-4e41-ba73-1b2eb87bef94",
     "name": "ReceivableTracker 請款與收款追蹤",
-    "description": "第 1、2 步的完整測試流程。請照資料夾順序執行，或用 Run collection 一次跑完。\n\n執行前先啟動 API：在 src/ReceivableTracker.Api 執行 dotnet run，並確認 baseUrl 和終端機顯示的網址相同。",
+    "description": "第 1、2 步的完整測試流程。請照資料夾順序執行，或用 Run collection 一次跑完。\n\n執行前先啟動 API：在 src/ReceivableTracker.Api 執行 dotnet run，並確認 baseUrl 和終端機顯示的網址相同。\n\n現在所有 API 都要登入：「0. 登入」會自動把 Token 存進集合變數 token，後面的請求都會帶上。開發模式預設帳號 admin、密碼 admin123（集合變數 username／password）。",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "event": [
@@ -57,9 +57,183 @@
     {
       "key": "convertedInvoiceId",
       "value": ""
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "username",
+      "value": "admin"
+    },
+    {
+      "key": "password",
+      "value": "admin123"
     }
   ],
   "item": [
+    {
+      "name": "0. 登入",
+      "item": [
+        {
+          "name": "未登入呼叫 API（應被拒絕）",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/customers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "customers"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "密碼錯誤（應被拒絕）",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{username}}\",\n  \"password\": \"wrong-password\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"錯誤訊息正確\", () => pm.expect(pm.response.json().detail).to.include(\"帳號或密碼錯誤\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "登入",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{username}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 200\", () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test(\"拿到 Token\", () => pm.expect(r.token).to.be.a(\"string\").and.not.empty);",
+                  "pm.collectionVariables.set(\"token\", r.token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "確認登入狀態",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "me"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"帳號正確\", () => pm.expect(pm.response.json().username).to.eql(pm.collectionVariables.get(\"username\")));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
     {
       "name": "1. 客戶",
       "item": [
@@ -1620,5 +1794,15 @@
         }
       ]
     }
-  ]
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  }
 }

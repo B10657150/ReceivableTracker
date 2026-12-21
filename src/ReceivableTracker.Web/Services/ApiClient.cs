@@ -1,6 +1,9 @@
+using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Components;
 using ReceivableTracker.Web.Models;
 
 namespace ReceivableTracker.Web.Services;
@@ -8,10 +11,13 @@ namespace ReceivableTracker.Web.Services;
 /// <summary>
 /// 所有 API 呼叫集中在這裡，頁面只要注入 ApiClient 就能用。
 /// 失敗時統一丟出 ApiException，訊息直接取自後端的 ProblemDetails。
+/// 每個請求都會自動帶上登入的 Token；API 回 401 就登出並跳到登入頁。
 /// </summary>
 public class ApiClient
 {
     private readonly HttpClient _http;
+    private readonly AuthService _auth;
+    private readonly NavigationManager _nav;
 
     // 和後端一致：camelCase、enum 用字串
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -19,9 +25,11 @@ public class ApiClient
         Converters = { new JsonStringEnumConverter() }
     };
 
-    public ApiClient(HttpClient http)
+    public ApiClient(HttpClient http, AuthService auth, NavigationManager nav)
     {
         _http = http;
+        _auth = auth;
+        _nav = nav;
     }
 
     // ───────── 客戶 ─────────
@@ -101,10 +109,16 @@ public class ApiClient
 
     // ───────── PDF ─────────
 
-    /// <summary>PDF 的完整網址，給 &lt;a href target="_blank"&gt; 直接開新分頁預覽</summary>
-    public string QuotePdfUrl(int id) => new Uri(_http.BaseAddress!, $"api/quotes/{id}/pdf").ToString();
+    /// <summary>
+    /// PDF 的完整網址，給 &lt;a href target="_blank"&gt; 直接開新分頁預覽。
+    /// 開新分頁沒辦法帶 Header，所以把 Token 放在網址上（後端只有 PDF 網址接受這種方式）。
+    /// </summary>
+    public string QuotePdfUrl(int id) => PdfUrl($"api/quotes/{id}/pdf");
 
-    public string InvoicePdfUrl(int id) => new Uri(_http.BaseAddress!, $"api/invoices/{id}/pdf").ToString();
+    public string InvoicePdfUrl(int id) => PdfUrl($"api/invoices/{id}/pdf");
+
+    private string PdfUrl(string path) =>
+        new Uri(_http.BaseAddress!, $"{path}?access_token={Uri.EscapeDataString(_auth.Token ?? string.Empty)}").ToString();
 
     // ───────── 收款 ─────────
 
@@ -151,6 +165,11 @@ public class ApiClient
     private async Task<HttpResponseMessage> SendCoreAsync(HttpMethod method, string url, object? body)
     {
         using var request = new HttpRequestMessage(method, url);
+
+        await _auth.EnsureLoadedAsync();
+        if (_auth.Token is { } token)
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
         if (body is not null)
             request.Content = JsonContent.Create(body, body.GetType(), options: Json);
 
@@ -164,17 +183,29 @@ public class ApiClient
         }
     }
 
-    private static async Task<T> ReadAsync<T>(HttpResponseMessage response)
+    private async Task<T> ReadAsync<T>(HttpResponseMessage response)
     {
         await EnsureSuccessAsync(response);
         return (await response.Content.ReadFromJsonAsync<T>(Json))!;
     }
 
     /// <summary>失敗時把後端的錯誤訊息取出來，轉成 ApiException</summary>
-    private static async Task EnsureSuccessAsync(HttpResponseMessage response)
+    private async Task EnsureSuccessAsync(HttpResponseMessage response)
     {
         if (response.IsSuccessStatusCode)
             return;
+
+        // 沒登入或 Token 過期：登出並跳到登入頁，登入後回到原本的頁面
+        if (response.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            await _auth.LogoutAsync();
+            var returnUrl = Uri.EscapeDataString(_nav.ToBaseRelativePath(_nav.Uri));
+            _nav.NavigateTo($"login?returnUrl={returnUrl}");
+            throw new ApiException(401, "登入已過期，請重新登入。");
+        }
+
+        if (response.StatusCode == HttpStatusCode.TooManyRequests)
+            throw new ApiException(429, "操作太頻繁，請稍後再試。");
 
         var message = $"伺服器回應錯誤（{(int)response.StatusCode}）。";
 

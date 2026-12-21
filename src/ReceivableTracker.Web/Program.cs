@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using ReceivableTracker.Web;
+using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 using ReceivableTracker.Web.Services;
 
 var builder = WebAssemblyHostBuilder.CreateDefault(args);
@@ -12,6 +14,12 @@ builder.Services.AddScoped(sp => new HttpClient { BaseAddress = new Uri(builder.
 
 // ApiClient 用另一個 HttpClient，指向後端 API。網址設定在 wwwroot/appsettings.json
 var apiBaseUrl = builder.Configuration["ApiBaseUrl"] ?? "http://localhost:5080/";
-builder.Services.AddScoped(sp => new ApiClient(new HttpClient { BaseAddress = new Uri(apiBaseUrl) }));
+builder.Services.AddScoped(sp => new AuthService(
+    new HttpClient { BaseAddress = new Uri(apiBaseUrl) },
+    sp.GetRequiredService<IJSRuntime>()));
+builder.Services.AddScoped(sp => new ApiClient(
+    new HttpClient { BaseAddress = new Uri(apiBaseUrl) },
+    sp.GetRequiredService<AuthService>(),
+    sp.GetRequiredService<NavigationManager>()));
 
 await builder.Build().RunAsync();

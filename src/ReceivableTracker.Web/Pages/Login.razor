@@ -1,0 +1,89 @@
+@page "/login"
+@layout EmptyLayout
+@inject AuthService Auth
+@inject NavigationManager Nav
+
+<PageTitle>登入｜請款收款追蹤</PageTitle>
+
+<div class="row justify-content-center">
+    <div class="col-sm-9 col-md-6 col-lg-4">
+        <div class="card shadow-sm">
+            <div class="card-body p-4">
+                <h1 class="h4 text-center mb-1">請款收款追蹤</h1>
+                <p class="text-center text-muted small mb-4">請登入管理者帳號</p>
+
+                <ErrorAlert Message="@error" />
+
+                <form @onsubmit="LoginAsync" @onsubmit:preventDefault>
+                    <div class="mb-3">
+                        <label class="form-label" for="username">帳號</label>
+                        <input id="username" class="form-control" autocomplete="username"
+                               @bind="username" @bind:event="oninput" />
+                    </div>
+                    <div class="mb-4">
+                        <label class="form-label" for="password">密碼</label>
+                        <input id="password" type="password" class="form-control" autocomplete="current-password"
+                               @bind="password" @bind:event="oninput" />
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100" disabled="@busy">
+                        @(busy ? "登入中…" : "登入")
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    /// <summary>登入後要回去的頁面，例如 invoices/5</summary>
+    [SupplyParameterFromQuery] public string? ReturnUrl { get; set; }
+
+    private string username = string.Empty;
+    private string password = string.Empty;
+    private bool busy;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (await Auth.IsLoggedInAsync())
+            Nav.NavigateTo(SafeReturnUrl);
+    }
+
+    private async Task LoginAsync()
+    {
+        error = null;
+
+        if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
+        {
+            error = "請輸入帳號和密碼。";
+            return;
+        }
+
+        busy = true;
+        error = await Auth.LoginAsync(username, password);
+        busy = false;
+
+        if (error is null)
+        {
+            password = string.Empty;
+            Nav.NavigateTo(SafeReturnUrl);
+        }
+    }
+
+    /// <summary>
+    /// 只允許站內的相對路徑，避免有人用 ?returnUrl=https://壞網站 把使用者導走
+    /// </summary>
+    private string SafeReturnUrl
+    {
+        get
+        {
+            var url = ReturnUrl;
+            if (string.IsNullOrWhiteSpace(url)
+                || url.StartsWith('/') || url.StartsWith('\\')
+                || url.Contains("://") || url.StartsWith("login", StringComparison.OrdinalIgnoreCase))
+                return string.Empty;
+
+            return url;
+        }
+    }
+}

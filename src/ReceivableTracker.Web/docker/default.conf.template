@@ -1,0 +1,17 @@
+server {
+    listen ${PORT};
+    server_name _;
+
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # Blazor 是單頁應用：/invoices/5 這種網址都交給 index.html，由前端路由處理
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    # 設定檔不要快取，改了 API 網址馬上生效
+    location = /appsettings.Production.json {
+        add_header Cache-Control "no-store";
+    }
+}

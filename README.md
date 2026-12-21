@@ -103,13 +103,19 @@ ASP.NET Core Web API
 - **帳齡可以回看過去任一天**
   `?asOf=2026-11-30` 會排除那天之後才開立的請款單、之後才收到的款項，算出「當時」真正的帳齡，而不是用今天的資料硬套。
 
+- **單一管理者登入（JWT）**
+  所有 API 預設都要登入，密碼只存 PBKDF2 雜湊，登入 API 有限流防止暴力破解。正式環境沒設定密碼或金鑰會直接拒絕啟動，避免用預設密碼上線。
+
+- **部署到哪都算台北時間**
+  雲端主機通常是 UTC，台灣早上 8 點前會被當成前一天。注入固定台北時區的 `ZonedTimeProvider`，逾期天數、本月收款不會因為主機位置而差一天。
+
 - **統一錯誤處理**
   Service 丟出 `NotFoundException`（404）或 `BusinessRuleException`（400），由 Middleware 統一轉成 `ProblemDetails`。前端直接顯示後端的中文錯誤訊息，例如「收款金額 20,000 元超過未收金額 16,250 元」。
 
 ### 測試
 
-- **單元測試 140 個**：金額計算、狀態流程、收款規則、逾期判斷、帳齡分組、對帳表期初期末、報價單過期與轉換、PDF 版面資料等，使用假 Repository 與固定日期，不需要資料庫
-- **Postman 整合測試 41 個請求**：透過真實 API 與 PostgreSQL 跑完「建立客戶 → 報價 → 轉請款 → 分次收款 → 報表 → PDF」的完整流程，每個請求都有自動檢查
+- **單元測試 161 個**：金額計算、狀態流程、收款規則、逾期判斷、帳齡分組、對帳表期初期末、報價單過期與轉換、PDF 版面資料、登入與密碼驗證、台北時區、雲端連線設定等，使用假 Repository 與固定日期，不需要資料庫
+- **Postman 整合測試 45 個請求**：透過真實 API 與 PostgreSQL 跑完「登入 → 建立客戶 → 報價 → 轉請款 → 分次收款 → 報表 → PDF」的完整流程，每個請求都有自動檢查
 
 ```bash
 dotnet test
@@ -161,6 +167,12 @@ cd ../ReceivableTracker.Web
 dotnet run
 ```
 
+開發模式的預設帳號是 `admin`、密碼 `admin123`。
+
+也可以用 Docker 一次跑起資料庫、API、前端：`docker compose up --build`，打開 `http://localhost:8081`。
+
+部署到 Render 或 Railway 的步驟請看 [docs/DEPLOY.md](docs/DEPLOY.md)。
+
 ### 專案結構
 
 ```
@@ -189,8 +201,7 @@ ReceivableTracker/
 - PDF 加上公司 Logo 圖片
 - 直接從系統寄送報價單／請款單 Email
 - 到期前自動寄送 Email／LINE 提醒
-- 多使用者登入與權限
-- 雲端部署
+- 多使用者帳號與權限（老闆／會計）
 
 ---
 
