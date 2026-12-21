@@ -156,6 +156,7 @@ public class InvoiceService : IInvoiceService
             invoice.Items.Add(new InvoiceItem
             {
                 Description = item.Description.Trim(),
+                Unit = string.IsNullOrWhiteSpace(item.Unit) ? null : item.Unit.Trim(),
                 Quantity = item.Quantity,
                 UnitPrice = item.UnitPrice,
                 Amount = InvoiceCalculator.CalculateItemAmount(item.Quantity, item.UnitPrice)

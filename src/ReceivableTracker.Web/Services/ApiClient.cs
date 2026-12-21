@@ -66,6 +66,40 @@ public class ApiClient
     public Task DeleteInvoiceAsync(int id) =>
         SendAsync(HttpMethod.Delete, $"api/invoices/{id}");
 
+    // ───────── 報價單 ─────────
+
+    public Task<List<QuoteSummaryDto>> GetQuotesAsync(QuoteStatus? status = null, int? customerId = null) =>
+        GetAsync<List<QuoteSummaryDto>>("api/quotes" + Query(("status", status), ("customerId", customerId)));
+
+    public Task<QuoteDto> GetQuoteAsync(int id) =>
+        GetAsync<QuoteDto>($"api/quotes/{id}");
+
+    public Task<QuoteDto> CreateQuoteAsync(SaveQuoteRequest request) =>
+        SendAsync<QuoteDto>(HttpMethod.Post, "api/quotes", request);
+
+    public Task DeleteQuoteAsync(int id) =>
+        SendAsync(HttpMethod.Delete, $"api/quotes/{id}");
+
+    public Task<QuoteDto> SendQuoteAsync(int id) =>
+        SendAsync<QuoteDto>(HttpMethod.Post, $"api/quotes/{id}/send");
+
+    public Task<QuoteDto> AcceptQuoteAsync(int id) =>
+        SendAsync<QuoteDto>(HttpMethod.Post, $"api/quotes/{id}/accept");
+
+    public Task<QuoteDto> RejectQuoteAsync(int id) =>
+        SendAsync<QuoteDto>(HttpMethod.Post, $"api/quotes/{id}/reject");
+
+    /// <summary>轉成請款單，回傳新的請款單</summary>
+    public Task<InvoiceDto> ConvertQuoteAsync(int id) =>
+        SendAsync<InvoiceDto>(HttpMethod.Post, $"api/quotes/{id}/convert");
+
+    // ───────── PDF ─────────
+
+    /// <summary>PDF 的完整網址，給 &lt;a href target="_blank"&gt; 直接開新分頁預覽</summary>
+    public string QuotePdfUrl(int id) => new Uri(_http.BaseAddress!, $"api/quotes/{id}/pdf").ToString();
+
+    public string InvoicePdfUrl(int id) => new Uri(_http.BaseAddress!, $"api/invoices/{id}/pdf").ToString();
+
     // ───────── 收款 ─────────
 
     public Task<InvoiceDto> AddPaymentAsync(int invoiceId, AddPaymentRequest request) =>

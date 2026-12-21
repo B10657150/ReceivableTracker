@@ -1,0 +1,23 @@
+<span class="badge @CssClass">@Text</span>
+
+@code {
+    [Parameter] public QuoteStatus Status { get; set; }
+    [Parameter] public bool IsExpired { get; set; }
+    [Parameter] public bool Converted { get; set; }
+
+    private string CssClass =>
+        Converted ? "text-bg-success" :
+        IsExpired ? "text-bg-danger" :
+        Status switch
+        {
+            QuoteStatus.Draft => "text-bg-secondary",
+            QuoteStatus.Sent => "text-bg-primary",
+            QuoteStatus.Accepted => "text-bg-info",
+            _ => "text-bg-dark"
+        };
+
+    private string Text =>
+        Converted ? "已轉請款單" :
+        IsExpired ? "已過期" :
+        Labels.Of(Status);
+}

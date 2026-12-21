@@ -3,9 +3,11 @@ using ReceivableTracker.Api.Entities;
 
 namespace ReceivableTracker.Api.DTOs;
 
+/// <summary>品項（請款單與報價單共用）</summary>
 public record InvoiceItemDto(
     int Id,
     string Description,
+    string? Unit,
     decimal Quantity,
     decimal UnitPrice,
     decimal Amount);
@@ -49,11 +51,15 @@ public record InvoiceSummaryDto(
     bool IsOverdue,
     int OverdueDays);
 
+/// <summary>品項（請款單與報價單共用）</summary>
 public class InvoiceItemRequest
 {
     [Required(ErrorMessage = "品項說明必填")]
     [StringLength(200)]
     public string Description { get; set; } = string.Empty;
+
+    [StringLength(10, ErrorMessage = "單位最多 10 個字")]
+    public string? Unit { get; set; }
 
     [Range(0.01, 1_000_000, ErrorMessage = "數量必須大於 0")]
     public decimal Quantity { get; set; }

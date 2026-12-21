@@ -85,6 +85,10 @@
                     <label class="form-label small">統一編號</label>
                     <input class="form-control" maxlength="8" @bind="form.TaxId" />
                 </div>
+                <div class="mb-2">
+                    <label class="form-label small">地址（會印在報價單、請款單上）</label>
+                    <input class="form-control" @bind="form.Address" />
+                </div>
                 <div class="mb-3">
                     <label class="form-label small">付款天數（例如月結 30 天）</label>
                     <input type="number" class="form-control" min="0" max="180" @bind="form.PaymentTermsDays" />
@@ -137,7 +141,8 @@
             Phone = c.Phone,
             Email = c.Email,
             TaxId = c.TaxId,
-            PaymentTermsDays = c.PaymentTermsDays
+            PaymentTermsDays = c.PaymentTermsDays,
+            Address = c.Address
         };
     }
 

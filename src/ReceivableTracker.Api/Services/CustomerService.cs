@@ -50,8 +50,8 @@ public class CustomerService : ICustomerService
     {
         var customer = await GetEntityOrThrowAsync(id);
 
-        if (await _repo.HasInvoicesAsync(id))
-            throw new BusinessRuleException("此客戶已有請款單，無法刪除。");
+        if (await _repo.HasInvoicesAsync(id) || await _repo.HasQuotesAsync(id))
+            throw new BusinessRuleException("此客戶已有請款單或報價單，無法刪除。");
 
         _repo.Remove(customer);
         await _repo.SaveChangesAsync();
@@ -70,11 +70,12 @@ public class CustomerService : ICustomerService
         customer.Email = NullIfEmpty(r.Email);
         customer.TaxId = NullIfEmpty(r.TaxId);
         customer.PaymentTermsDays = r.PaymentTermsDays;
+        customer.Address = NullIfEmpty(r.Address);
     }
 
     private static string? NullIfEmpty(string? s) =>
         string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 
     private static CustomerDto ToDto(Customer c) => new(
-        c.Id, c.Name, c.ContactName, c.Phone, c.Email, c.TaxId, c.PaymentTermsDays, c.CreatedAt);
+        c.Id, c.Name, c.ContactName, c.Phone, c.Email, c.TaxId, c.PaymentTermsDays, c.CreatedAt, c.Address);
 }

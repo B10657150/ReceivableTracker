@@ -18,7 +18,7 @@ public static class InvoiceMapper
             i.Id, i.InvoiceNo, i.CustomerId, i.Customer.Name,
             i.IssueDate, i.DueDate, i.Subtotal, i.Tax, i.Total,
             i.Status, i.Note, i.CreatedAt,
-            i.Items.Select(x => new InvoiceItemDto(x.Id, x.Description, x.Quantity, x.UnitPrice, x.Amount)).ToList(),
+            i.Items.Select(x => new InvoiceItemDto(x.Id, x.Description, x.Unit, x.Quantity, x.UnitPrice, x.Amount)).ToList(),
             s.PaidAmount, s.Balance, s.Status, s.IsOverdue, s.OverdueDays,
             i.Payments
                 .OrderBy(p => p.PaidDate)

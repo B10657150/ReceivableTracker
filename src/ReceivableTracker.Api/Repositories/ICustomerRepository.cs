@@ -8,6 +8,7 @@ public interface ICustomerRepository
     Task<Customer?> GetByIdAsync(int id);
     Task<bool> ExistsAsync(int id);
     Task<bool> HasInvoicesAsync(int id);
+    Task<bool> HasQuotesAsync(int id);
     Task AddAsync(Customer customer);
     void Remove(Customer customer);
     Task SaveChangesAsync();

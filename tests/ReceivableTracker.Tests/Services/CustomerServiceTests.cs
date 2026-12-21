@@ -90,6 +90,24 @@ public class CustomerServiceTests
     }
 
     [Fact]
+    public async Task DeleteAsync_已有報價單時丟出BusinessRuleException()
+    {
+        var customer = _store.SeedCustomer();
+        _store.Quotes.Add(new Quote { CustomerId = customer.Id, Customer = customer, QuoteNo = "QT-202612-0001" });
+
+        await Assert.ThrowsAsync<BusinessRuleException>(() => _sut.DeleteAsync(customer.Id));
+        Assert.Single(_store.Customers);
+    }
+
+    [Fact]
+    public async Task CreateAsync_會儲存地址()
+    {
+        var result = await _sut.CreateAsync(new SaveCustomerRequest { Name = "測試客戶", Address = " 台北市大安區 " });
+
+        Assert.Equal("台北市大安區", result.Address);
+    }
+
+    [Fact]
     public async Task GetAllAsync_可用關鍵字搜尋()
     {
         _store.SeedCustomer("大安水電行");

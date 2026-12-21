@@ -11,6 +11,8 @@ public class AppDbContext : DbContext
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<InvoiceItem> InvoiceItems => Set<InvoiceItem>();
     public DbSet<Payment> Payments => Set<Payment>();
+    public DbSet<Quote> Quotes => Set<Quote>();
+    public DbSet<QuoteItem> QuoteItems => Set<QuoteItem>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -22,6 +24,7 @@ public class AppDbContext : DbContext
             e.Property(x => x.Phone).HasMaxLength(30);
             e.Property(x => x.Email).HasMaxLength(100);
             e.Property(x => x.TaxId).HasMaxLength(8);
+            e.Property(x => x.Address).HasMaxLength(200);
         });
 
         modelBuilder.Entity<Invoice>(e =>
@@ -51,6 +54,7 @@ public class AppDbContext : DbContext
         {
             e.ToTable("invoice_items");
             e.Property(x => x.Description).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Unit).HasMaxLength(10);
             e.Property(x => x.Quantity).HasPrecision(12, 2);
             e.Property(x => x.UnitPrice).HasPrecision(14, 2);
             e.Property(x => x.Amount).HasPrecision(14, 2);
@@ -75,6 +79,44 @@ public class AppDbContext : DbContext
              .WithMany(i => i.Payments)
              .HasForeignKey(x => x.InvoiceId)
              .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Quote>(e =>
+        {
+            e.ToTable("quotes");
+            e.Property(x => x.QuoteNo).HasMaxLength(30).IsRequired();
+            e.HasIndex(x => x.QuoteNo).IsUnique();
+            e.Property(x => x.Subtotal).HasPrecision(14, 2);
+            e.Property(x => x.Tax).HasPrecision(14, 2);
+            e.Property(x => x.Total).HasPrecision(14, 2);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Note).HasMaxLength(500);
+
+            e.HasOne(x => x.Customer)
+             .WithMany(c => c.Quotes)
+             .HasForeignKey(x => x.CustomerId)
+             .OnDelete(DeleteBehavior.Restrict);
+
+            // 轉出的請款單被刪掉（只有草稿能刪）時，報價單的連結清空即可
+            e.HasOne(x => x.Invoice)
+             .WithMany()
+             .HasForeignKey(x => x.InvoiceId)
+             .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<QuoteItem>(e =>
+        {
+            e.ToTable("quote_items");
+            e.Property(x => x.Description).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Unit).HasMaxLength(10);
+            e.Property(x => x.Quantity).HasPrecision(12, 2);
+            e.Property(x => x.UnitPrice).HasPrecision(14, 2);
+            e.Property(x => x.Amount).HasPrecision(14, 2);
+
+            e.HasOne(x => x.Quote)
+             .WithMany(q => q.Items)
+             .HasForeignKey(x => x.QuoteId)
+             .OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

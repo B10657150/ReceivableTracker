@@ -49,6 +49,14 @@
     {
       "key": "currentMonth",
       "value": ""
+    },
+    {
+      "key": "quoteId",
+      "value": ""
+    },
+    {
+      "key": "convertedInvoiceId",
+      "value": ""
     }
   ],
   "item": [
@@ -77,7 +85,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"大安水電行\",\n  \"contactName\": \"王先生\",\n  \"phone\": \"02-2700-1234\",\n  \"taxId\": \"12345678\",\n  \"paymentTermsDays\": 30\n}",
+              "raw": "{\n  \"name\": \"大安水電行\",\n  \"contactName\": \"王先生\",\n  \"phone\": \"02-2700-1234\",\n  \"taxId\": \"12345678\",\n  \"paymentTermsDays\": 30,\n  \"address\": \"台北市大安區和平東路二段 100 號\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1175,6 +1183,345 @@
                 "exec": [
                   "pm.test(\"狀態碼 400\", () => pm.response.to.have.status(400));",
                   "pm.test(\"錯誤訊息正確\", () => pm.expect(pm.response.json().detail).to.include(\"月份\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. 報價單與 PDF",
+      "item": [
+        {
+          "name": "建立報價單（草稿）",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/quotes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "quotes"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": {{customerId}},\n  \"quoteDate\": \"{{today}}\",\n  \"validDays\": 30,\n  \"includeTax\": true,\n  \"note\": \"信義路住宅浴室翻修\",\n  \"items\": [\n    {\n      \"description\": \"浴室給排水管線更新\",\n      \"unit\": \"式\",\n      \"quantity\": 1,\n      \"unitPrice\": 18000\n    },\n    {\n      \"description\": \"面盆龍頭更換\",\n      \"unit\": \"組\",\n      \"quantity\": 2,\n      \"unitPrice\": 3500\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 201\", () => pm.response.to.have.status(201));",
+                  "const q = pm.response.json();",
+                  "pm.collectionVariables.set(\"quoteId\", q.id);",
+                  "pm.test(\"單號格式 QT-yyyyMM-0000\", () => pm.expect(q.quoteNo).to.match(/^QT-\\d{6}-\\d{4}$/));",
+                  "pm.test(\"狀態為 Draft\", () => pm.expect(q.status).to.eql(\"Draft\"));",
+                  "pm.test(\"總額 26250\", () => pm.expect(q.total).to.eql(26250));",
+                  "pm.test(\"單位有存下來\", () => pm.expect(q.items[1].unit).to.eql(\"組\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "報價單 PDF",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/quotes/{{quoteId}}/pdf",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "quotes",
+                "{{quoteId}}",
+                "pdf"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"回傳 PDF\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/pdf\"));",
+                  "pm.test(\"檔案大於 1KB\", () => pm.expect(pm.response.responseSize).to.be.above(1024));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "草稿直接接受（應被拒絕）",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/quotes/{{quoteId}}/accept",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "quotes",
+                "{{quoteId}}",
+                "accept"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"錯誤訊息正確\", () => pm.expect(pm.response.json().detail).to.include(\"只有已送出\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "送出報價單",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/quotes/{{quoteId}}/send",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "quotes",
+                "{{quoteId}}",
+                "send"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"狀態為 Sent\", () => pm.expect(pm.response.json().status).to.eql(\"Sent\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "客戶接受",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/quotes/{{quoteId}}/accept",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "quotes",
+                "{{quoteId}}",
+                "accept"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"狀態為 Accepted\", () => pm.expect(pm.response.json().status).to.eql(\"Accepted\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "轉成請款單",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/quotes/{{quoteId}}/convert",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "quotes",
+                "{{quoteId}}",
+                "convert"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 200\", () => pm.response.to.have.status(200));",
+                  "const inv = pm.response.json();",
+                  "pm.collectionVariables.set(\"convertedInvoiceId\", inv.id);",
+                  "pm.test(\"請款單為草稿\", () => pm.expect(inv.status).to.eql(\"Draft\"));",
+                  "pm.test(\"金額和報價一樣 26250\", () => pm.expect(inv.total).to.eql(26250));",
+                  "pm.test(\"單位一起帶過來\", () => pm.expect(inv.items.map(i => i.unit)).to.eql([\"式\", \"組\"]));",
+                  "pm.test(\"備註註明來源報價單\", () => pm.expect(inv.note).to.include(\"QT-\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "重複轉換（應被拒絕）",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/quotes/{{quoteId}}/convert",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "quotes",
+                "{{quoteId}}",
+                "convert"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"錯誤訊息正確\", () => pm.expect(pm.response.json().detail).to.include(\"已經轉成請款單\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "報價單已連結請款單",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/quotes/{{quoteId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "quotes",
+                "{{quoteId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 200\", () => pm.response.to.have.status(200));",
+                  "const q = pm.response.json();",
+                  "pm.test(\"連到剛剛的請款單\", () => pm.expect(q.invoiceId).to.eql(Number(pm.collectionVariables.get(\"convertedInvoiceId\"))));",
+                  "pm.test(\"有請款單號\", () => pm.expect(q.invoiceNo).to.match(/^INV-/));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "請款單 PDF",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/invoices/{{convertedInvoiceId}}/pdf",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "invoices",
+                "{{convertedInvoiceId}}",
+                "pdf"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"回傳 PDF\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/pdf\"));",
+                  "pm.test(\"檔案大於 1KB\", () => pm.expect(pm.response.responseSize).to.be.above(1024));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "不存在的報價單 PDF",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/quotes/999999/pdf",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "quotes",
+                "999999",
+                "pdf"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"狀態碼 404\", () => pm.response.to.have.status(404));"
                 ]
               }
             }

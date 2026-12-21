@@ -1,0 +1,131 @@
+@page "/quotes/new"
+@inject ApiClient Api
+@inject NavigationManager Nav
+
+<PageTitle>新增報價單｜請款收款追蹤</PageTitle>
+
+<a href="quotes">← 回報價單列表</a>
+<h1 class="h3 my-3">新增報價單</h1>
+
+<ErrorAlert Message="@error" />
+
+@if (customers is null)
+{
+    <p>載入中…</p>
+}
+else if (customers.Count == 0)
+{
+    <div class="alert alert-info">還沒有客戶，請先到 <a href="customers">客戶</a> 頁面新增。</div>
+}
+else
+{
+    <div class="card mb-3">
+        <div class="card-body row g-3">
+            <div class="col-md-5">
+                <label class="form-label">客戶</label>
+                <select class="form-select" @bind="customerId">
+                    <option value="0">請選擇客戶</option>
+                    @foreach (var c in customers)
+                    {
+                        <option value="@c.Id">@c.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">報價日期</label>
+                <input type="date" class="form-control" @bind="quoteDate" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">有效天數</label>
+                <input type="number" class="form-control" min="1" max="365" @bind="validDays" />
+            </div>
+            <div class="col-md-2 d-flex align-items-end">
+                <div class="form-check mb-2">
+                    <input id="includeTax" type="checkbox" class="form-check-input" @bind="includeTax" />
+                    <label class="form-check-label" for="includeTax">加 5% 營業稅</label>
+                </div>
+            </div>
+            <div class="col-12">
+                <label class="form-label">案件名稱／備註</label>
+                <input class="form-control" @bind="note" placeholder="例如：信義路住宅浴室翻修" />
+            </div>
+        </div>
+    </div>
+
+    <LineItemEditor Items="items" IncludeTax="includeTax" />
+
+    <div class="d-flex gap-2">
+        <button class="btn btn-outline-primary" disabled="@saving" @onclick="() => SaveAsync(send: false)">存成草稿</button>
+        <button class="btn btn-primary" disabled="@saving" @onclick="() => SaveAsync(send: true)">儲存並送出</button>
+        <a class="btn btn-link" href="quotes">取消</a>
+    </div>
+}
+
+@code {
+    private List<CustomerDto>? customers;
+    private int customerId;
+    private DateOnly quoteDate = Labels.Today;
+    private int validDays = 30;
+    private bool includeTax = true;
+    private string? note;
+    private List<LineItemRequest> items = new() { new LineItemRequest() };
+    private bool saving;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            customers = await Api.GetCustomersAsync();
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+            customers = new();
+        }
+    }
+
+    private async Task SaveAsync(bool send)
+    {
+        error = null;
+
+        if (customerId == 0)
+        {
+            error = "請選擇客戶。";
+            return;
+        }
+
+        if (items.Any(i => string.IsNullOrWhiteSpace(i.Description)))
+        {
+            error = "每個品項都要填寫項目內容。";
+            return;
+        }
+
+        saving = true;
+        try
+        {
+            var created = await Api.CreateQuoteAsync(new SaveQuoteRequest
+            {
+                CustomerId = customerId,
+                QuoteDate = quoteDate,
+                ValidDays = validDays,
+                IncludeTax = includeTax,
+                Note = note,
+                Items = items
+            });
+
+            if (send)
+                await Api.SendQuoteAsync(created.Id);
+
+            Nav.NavigateTo($"quotes/{created.Id}");
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+}

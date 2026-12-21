@@ -40,4 +40,8 @@ public static class InvoiceCalculator
     /// <summary>單號前綴，例如 2026/12 → INV-202612-</summary>
     public static string InvoiceNoPrefix(DateOnly issueDate) =>
         $"INV-{issueDate:yyyyMM}-";
+
+    /// <summary>報價單號前綴，例如 2026/12 → QT-202612-</summary>
+    public static string QuoteNoPrefix(DateOnly quoteDate) =>
+        $"QT-{quoteDate:yyyyMM}-";
 }

@@ -30,6 +30,9 @@ public class FakeCustomerRepository : ICustomerRepository
     public Task<bool> HasInvoicesAsync(int id) =>
         Task.FromResult(_store.Invoices.Any(i => i.CustomerId == id));
 
+    public Task<bool> HasQuotesAsync(int id) =>
+        Task.FromResult(_store.Quotes.Any(q => q.CustomerId == id));
+
     public Task AddAsync(Customer customer)
     {
         _store.Customers.Add(customer);

@@ -1,0 +1,82 @@
+@* 品項編輯表格：新增請款單、新增報價單共用 *@
+
+<div class="table-responsive">
+    <table class="table align-middle">
+        <thead class="table-dark">
+            <tr>
+                <th>項目內容</th>
+                <th style="width: 100px">數量</th>
+                <th style="width: 90px">單位</th>
+                <th style="width: 140px">單價</th>
+                <th class="text-end" style="width: 120px">費用</th>
+                <th style="width: 50px"></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var item in Items)
+            {
+                <tr>
+                    <td><input class="form-control" @bind="item.Description" placeholder="例如：浴室給排水管線更新" /></td>
+                    <td><input type="number" class="form-control" min="0" step="0.01" @bind="item.Quantity" /></td>
+                    <td><input class="form-control" list="unit-options" maxlength="10" @bind="item.Unit" placeholder="式" /></td>
+                    <td><input type="number" class="form-control" min="0" step="1" @bind="item.UnitPrice" /></td>
+                    <td class="text-end">@Labels.Money(Amount(item))</td>
+                    <td>
+                        <button type="button" class="btn btn-sm btn-outline-danger" title="刪除品項"
+                                disabled="@(Items.Count == 1)" @onclick="() => Remove(item)">✕</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+        <tfoot>
+            <tr>
+                <td colspan="6">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="Add">＋ 新增品項</button>
+                </td>
+            </tr>
+            <tr>
+                <td colspan="4" class="text-end">合計 Subtotal</td>
+                <td class="text-end">@Labels.Money(Subtotal)</td>
+                <td></td>
+            </tr>
+            <tr>
+                <td colspan="4" class="text-end">5% 稅金 VAT</td>
+                <td class="text-end">@Labels.Money(Tax)</td>
+                <td></td>
+            </tr>
+            <tr class="fw-bold">
+                <td colspan="4" class="text-end">總計 Total</td>
+                <td class="text-end">@Labels.Money(Total)</td>
+                <td></td>
+            </tr>
+        </tfoot>
+    </table>
+</div>
+
+<datalist id="unit-options">
+    @foreach (var u in CommonUnits)
+    {
+        <option value="@u"></option>
+    }
+</datalist>
+
+<p class="small text-muted">畫面上的金額是預覽，實際金額以伺服器計算為準。</p>
+
+@code {
+    [Parameter, EditorRequired] public List<LineItemRequest> Items { get; set; } = new();
+    [Parameter] public bool IncludeTax { get; set; } = true;
+
+    private static readonly string[] CommonUnits = { "式", "組", "台", "個", "坪", "尺", "工", "次", "處", "盞", "迴", "座" };
+
+    // 和後端 InvoiceCalculator 用同樣的四捨五入規則
+    public static decimal Amount(LineItemRequest i) =>
+        Math.Round(i.Quantity * i.UnitPrice, 0, MidpointRounding.AwayFromZero);
+
+    private decimal Subtotal => Items.Sum(i => Amount(i));
+    private decimal Tax => IncludeTax ? Math.Round(Subtotal * 0.05m, 0, MidpointRounding.AwayFromZero) : 0m;
+    private decimal Total => Subtotal + Tax;
+
+    private void Add() => Items.Add(new LineItemRequest());
+
+    private void Remove(LineItemRequest item) => Items.Remove(item);
+}

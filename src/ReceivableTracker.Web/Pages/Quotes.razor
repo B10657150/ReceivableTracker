@@ -1,0 +1,94 @@
+@page "/quotes"
+@inject ApiClient Api
+
+<PageTitle>報價單｜請款收款追蹤</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">報價單</h1>
+    <a class="btn btn-primary" href="quotes/new">＋ 新增報價單</a>
+</div>
+
+<div class="row g-2 mb-3">
+    <div class="col-sm-6 col-lg-3">
+        <label class="form-label small">狀態</label>
+        <select class="form-select" @bind="statusFilter" @bind:after="LoadAsync">
+            <option value="">全部</option>
+            <option value="Draft">草稿</option>
+            <option value="Sent">已送出</option>
+            <option value="Accepted">已接受</option>
+            <option value="Rejected">已拒絕</option>
+        </select>
+    </div>
+</div>
+
+<ErrorAlert Message="@error" />
+
+@if (quotes is null)
+{
+    <p>載入中…</p>
+}
+else if (quotes.Count == 0)
+{
+    <p class="text-muted">沒有符合條件的報價單。</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle">
+            <thead>
+                <tr>
+                    <th>單號</th>
+                    <th>客戶</th>
+                    <th>報價日</th>
+                    <th>有效期限</th>
+                    <th class="text-end">總額</th>
+                    <th>狀態</th>
+                    <th>請款單</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var q in quotes)
+                {
+                    <tr>
+                        <td><a href="@($"quotes/{q.Id}")">@q.QuoteNo</a></td>
+                        <td>@q.CustomerName</td>
+                        <td>@Labels.Date(q.QuoteDate)</td>
+                        <td class="@(q.IsExpired ? "text-danger" : null)">@Labels.Date(q.ValidUntil)</td>
+                        <td class="text-end">@Labels.Money(q.Total)</td>
+                        <td><QuoteStatusBadge Status="q.Status" IsExpired="q.IsExpired" Converted="q.InvoiceId.HasValue" /></td>
+                        <td>
+                            @if (q.InvoiceId is int invoiceId)
+                            {
+                                <a href="@($"invoices/{invoiceId}")">@q.InvoiceNo</a>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <p class="small text-muted">共 @quotes.Count 張，報價總額 @Labels.Money(quotes.Sum(q => q.Total)) 元</p>
+}
+
+@code {
+    private List<QuoteSummaryDto>? quotes;
+    private string statusFilter = string.Empty;
+    private string? error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        error = null;
+        try
+        {
+            QuoteStatus? status = Enum.TryParse<QuoteStatus>(statusFilter, out var s) ? s : null;
+            quotes = await Api.GetQuotesAsync(status);
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+            quotes ??= new();
+        }
+    }
+}

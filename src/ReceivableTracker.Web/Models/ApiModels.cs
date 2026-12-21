@@ -13,6 +13,8 @@ public enum PaymentMethod { BankTransfer, Cash, Check, Other }
 
 public enum StatementLineType { Invoice, Payment }
 
+public enum QuoteStatus { Draft, Sent, Accepted, Rejected }
+
 // ───────── 客戶 ─────────
 
 public class CustomerDto
@@ -25,6 +27,7 @@ public class CustomerDto
     public string? TaxId { get; set; }
     public int PaymentTermsDays { get; set; }
     public DateTime CreatedAt { get; set; }
+    public string? Address { get; set; }
 }
 
 public class SaveCustomerRequest
@@ -35,14 +38,17 @@ public class SaveCustomerRequest
     public string? Email { get; set; }
     public string? TaxId { get; set; }
     public int PaymentTermsDays { get; set; } = 30;
+    public string? Address { get; set; }
 }
 
 // ───────── 請款單 ─────────
 
+/// <summary>品項（請款單與報價單共用）</summary>
 public class InvoiceItemDto
 {
     public int Id { get; set; }
     public string Description { get; set; } = string.Empty;
+    public string? Unit { get; set; }
     public decimal Quantity { get; set; }
     public decimal UnitPrice { get; set; }
     public decimal Amount { get; set; }
@@ -86,9 +92,11 @@ public class InvoiceDto : InvoiceSummaryDto
     public List<PaymentDto> Payments { get; set; } = new();
 }
 
-public class InvoiceItemRequest
+/// <summary>新增品項（請款單與報價單共用）</summary>
+public class LineItemRequest
 {
     public string Description { get; set; } = string.Empty;
+    public string? Unit { get; set; }
     public decimal Quantity { get; set; } = 1;
     public decimal UnitPrice { get; set; }
 }
@@ -99,7 +107,7 @@ public class SaveInvoiceRequest
     public DateOnly? IssueDate { get; set; }
     public bool IncludeTax { get; set; } = true;
     public string? Note { get; set; }
-    public List<InvoiceItemRequest> Items { get; set; } = new();
+    public List<LineItemRequest> Items { get; set; } = new();
 }
 
 public class AddPaymentRequest
@@ -108,6 +116,42 @@ public class AddPaymentRequest
     public decimal Amount { get; set; }
     public PaymentMethod Method { get; set; } = PaymentMethod.BankTransfer;
     public string? Note { get; set; }
+}
+
+// ───────── 報價單 ─────────
+
+public class QuoteSummaryDto
+{
+    public int Id { get; set; }
+    public string QuoteNo { get; set; } = string.Empty;
+    public int CustomerId { get; set; }
+    public string CustomerName { get; set; } = string.Empty;
+    public DateOnly QuoteDate { get; set; }
+    public DateOnly ValidUntil { get; set; }
+    public decimal Total { get; set; }
+    public QuoteStatus Status { get; set; }
+    public bool IsExpired { get; set; }
+    public int? InvoiceId { get; set; }
+    public string? InvoiceNo { get; set; }
+}
+
+public class QuoteDto : QuoteSummaryDto
+{
+    public decimal Subtotal { get; set; }
+    public decimal Tax { get; set; }
+    public string? Note { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public List<InvoiceItemDto> Items { get; set; } = new();
+}
+
+public class SaveQuoteRequest
+{
+    public int CustomerId { get; set; }
+    public DateOnly? QuoteDate { get; set; }
+    public int ValidDays { get; set; } = 30;
+    public bool IncludeTax { get; set; } = true;
+    public string? Note { get; set; }
+    public List<LineItemRequest> Items { get; set; } = new();
 }
 
 // ───────── 報表 ─────────

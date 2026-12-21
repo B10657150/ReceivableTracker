@@ -33,6 +33,19 @@ public static class Labels
         _ => "其他"
     };
 
+    public static string Of(QuoteStatus status) => status switch
+    {
+        QuoteStatus.Draft => "草稿",
+        QuoteStatus.Sent => "已送出",
+        QuoteStatus.Accepted => "已接受",
+        QuoteStatus.Rejected => "已拒絕",
+        _ => status.ToString()
+    };
+
+    /// <summary>數量＋單位，例如「2 組」</summary>
+    public static string Qty(decimal quantity, string? unit) =>
+        $"{quantity:0.##} {unit}".Trim();
+
     public static string Of(StatementLineType type) => type switch
     {
         StatementLineType.Invoice => "請款",

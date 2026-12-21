@@ -43,7 +43,7 @@ else
             {
                 <button class="btn btn-outline-danger" disabled="@busy" @onclick="VoidAsync">作廢</button>
             }
-            <button class="btn btn-outline-secondary" onclick="window.print()">列印</button>
+            <a class="btn btn-outline-secondary" href="@Api.InvoicePdfUrl(invoice.Id)" target="_blank">預覽／下載 PDF</a>
         </div>
     </div>
 
@@ -71,9 +71,9 @@ else
     <h2 class="h5">品項</h2>
     <div class="table-responsive mb-4">
         <table class="table table-sm align-middle">
-            <thead>
+            <thead class="table-dark">
                 <tr>
-                    <th>說明</th>
+                    <th>項目內容</th>
                     <th class="text-end">數量</th>
                     <th class="text-end">單價</th>
                     <th class="text-end">金額</th>
@@ -84,7 +84,7 @@ else
                 {
                     <tr>
                         <td>@item.Description</td>
-                        <td class="text-end">@item.Quantity.ToString("0.##")</td>
+                        <td class="text-end">@Labels.Qty(item.Quantity, item.Unit)</td>
                         <td class="text-end">@Labels.Money(item.UnitPrice)</td>
                         <td class="text-end">@Labels.Money(item.Amount)</td>
                     </tr>

@@ -8,6 +8,10 @@ public class InvoiceItem
     public Invoice Invoice { get; set; } = null!;
 
     public string Description { get; set; } = string.Empty;
+
+    /// <summary>單位，例如：式、組、台、坪、工</summary>
+    public string? Unit { get; set; }
+
     public decimal Quantity { get; set; }
     public decimal UnitPrice { get; set; }
 

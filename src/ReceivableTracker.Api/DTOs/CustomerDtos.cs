@@ -10,7 +10,8 @@ public record CustomerDto(
     string? Email,
     string? TaxId,
     int PaymentTermsDays,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    string? Address);
 
 /// <summary>新增與修改客戶共用</summary>
 public class SaveCustomerRequest
@@ -34,4 +35,7 @@ public class SaveCustomerRequest
 
     [Range(0, 180, ErrorMessage = "付款天數必須在 0～180 天之間")]
     public int PaymentTermsDays { get; set; } = 30;
+
+    [StringLength(200)]
+    public string? Address { get; set; }
 }

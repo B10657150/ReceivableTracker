@@ -38,6 +38,9 @@ public class CustomerRepository : ICustomerRepository
     public Task<bool> HasInvoicesAsync(int id) =>
         _db.Invoices.AnyAsync(i => i.CustomerId == id);
 
+    public Task<bool> HasQuotesAsync(int id) =>
+        _db.Quotes.AnyAsync(q => q.CustomerId == id);
+
     public async Task AddAsync(Customer customer) =>
         await _db.Customers.AddAsync(customer);
 

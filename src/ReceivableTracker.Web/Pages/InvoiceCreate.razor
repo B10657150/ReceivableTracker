@@ -32,7 +32,7 @@ else
                 </select>
             </div>
             <div class="col-md-3">
-                <label class="form-label">開立日</label>
+                <label class="form-label">請款日期</label>
                 <input type="date" class="form-control" @bind="issueDate" />
             </div>
             <div class="col-md-4 d-flex align-items-end">
@@ -42,64 +42,13 @@ else
                 </div>
             </div>
             <div class="col-12">
-                <label class="form-label">備註</label>
+                <label class="form-label">案件名稱／備註</label>
                 <input class="form-control" @bind="note" placeholder="例如：信義路住宅浴室翻修" />
             </div>
         </div>
     </div>
 
-    <div class="table-responsive">
-        <table class="table align-middle">
-            <thead>
-                <tr>
-                    <th>品項說明</th>
-                    <th style="width: 110px">數量</th>
-                    <th style="width: 150px">單價</th>
-                    <th class="text-end" style="width: 130px">金額</th>
-                    <th style="width: 50px"></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var item in items)
-                {
-                    <tr>
-                        <td><input class="form-control" @bind="item.Description" placeholder="例如：浴室管線更新" /></td>
-                        <td><input type="number" class="form-control" min="0" step="0.01" @bind="item.Quantity" /></td>
-                        <td><input type="number" class="form-control" min="0" step="1" @bind="item.UnitPrice" /></td>
-                        <td class="text-end">@Labels.Money(Amount(item))</td>
-                        <td>
-                            <button type="button" class="btn btn-sm btn-outline-danger" title="刪除品項"
-                                    disabled="@(items.Count == 1)" @onclick="() => RemoveItem(item)">✕</button>
-                        </td>
-                    </tr>
-                }
-            </tbody>
-            <tfoot>
-                <tr>
-                    <td colspan="5">
-                        <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="AddItem">＋ 新增品項</button>
-                    </td>
-                </tr>
-                <tr>
-                    <td colspan="3" class="text-end">小計</td>
-                    <td class="text-end">@Labels.Money(Subtotal)</td>
-                    <td></td>
-                </tr>
-                <tr>
-                    <td colspan="3" class="text-end">稅額</td>
-                    <td class="text-end">@Labels.Money(Tax)</td>
-                    <td></td>
-                </tr>
-                <tr class="fw-bold">
-                    <td colspan="3" class="text-end">總額</td>
-                    <td class="text-end">@Labels.Money(Total)</td>
-                    <td></td>
-                </tr>
-            </tfoot>
-        </table>
-    </div>
-
-    <p class="small text-muted">畫面上的金額是預覽，實際金額以伺服器計算為準。</p>
+    <LineItemEditor Items="items" IncludeTax="includeTax" />
 
     <div class="d-flex gap-2">
         <button class="btn btn-outline-primary" disabled="@saving" @onclick="() => SaveAsync(issue: false)">存成草稿</button>
@@ -114,17 +63,9 @@ else
     private DateOnly issueDate = Labels.Today;
     private bool includeTax = true;
     private string? note;
-    private List<InvoiceItemRequest> items = new() { new InvoiceItemRequest() };
+    private List<LineItemRequest> items = new() { new LineItemRequest() };
     private bool saving;
     private string? error;
-
-    // 和後端 InvoiceCalculator 用同樣的四捨五入規則
-    private static decimal Amount(InvoiceItemRequest i) =>
-        Math.Round(i.Quantity * i.UnitPrice, 0, MidpointRounding.AwayFromZero);
-
-    private decimal Subtotal => items.Sum(i => Amount(i));
-    private decimal Tax => includeTax ? Math.Round(Subtotal * 0.05m, 0, MidpointRounding.AwayFromZero) : 0m;
-    private decimal Total => Subtotal + Tax;
 
     protected override async Task OnInitializedAsync()
     {
@@ -139,10 +80,6 @@ else
         }
     }
 
-    private void AddItem() => items.Add(new InvoiceItemRequest());
-
-    private void RemoveItem(InvoiceItemRequest item) => items.Remove(item);
-
     private async Task SaveAsync(bool issue)
     {
         error = null;
@@ -155,7 +92,7 @@ else
 
         if (items.Any(i => string.IsNullOrWhiteSpace(i.Description)))
         {
-            error = "每個品項都要填寫說明。";
+            error = "每個品項都要填寫項目內容。";
             return;
         }
 
